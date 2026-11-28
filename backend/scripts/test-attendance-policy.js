@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   QR_TTL_SECONDS,
   QR_GRACE_SECONDS,
+  DEFAULT_RADIUS_M,
+  DEFAULT_ACCURACY_CAP_M,
   acceptedStoredToken,
   haversineMeters,
   evaluateLocation,
@@ -11,6 +13,7 @@ const {
   absenceStanding,
   decodePhoto,
 } = require('../src/domain/attendancePolicy');
+const { DEFAULTS, clampSetting } = require('../src/services/settings');
 
 test('QR lifetime is 60 seconds and the previous code has a 60 second grace', () => {
   assert.equal(QR_TTL_SECONDS, 60);
@@ -74,7 +77,64 @@ test('a poor GPS fix is rejected instead of expanding the fence', () => {
   assert.equal(poor.code, 'GPS_INACCURATE');
   assert.equal(poor.accuracyM, 180);
   assert.equal(poor.capM, 150);
-  assert.equal(poor.allowedM, null);
+  assert.equal(poor.allowedM, 170);
+});
+
+test('the shipped fence is 60 m and the accuracy cap is 200 m', () => {
+  assert.equal(DEFAULT_RADIUS_M, 60);
+  assert.equal(DEFAULT_ACCURACY_CAP_M, 200);
+  assert.equal(DEFAULTS.attendance_radius_m, 60);
+  assert.equal(DEFAULTS.attendance_accuracy_cap_m, 200);
+  assert.equal(DEFAULTS.attendance_indoor_default, 0);
+  assert.equal(clampSetting('attendance_indoor_default', 'yes'), null);
+  assert.equal(clampSetting('attendance_indoor_default', 1), 1);
+  assert.equal(clampSetting('attendance_radius_m', 20), 20);
+});
+
+test('a laptop fix about 120 m off passes once the doctor accuracy is included', () => {
+  const doctorLat = 30;
+  const doctorLng = 31;
+  const studentLat = doctorLat + (127.8 / 111320);
+  const shared = {
+    doctorLat, doctorLng, studentLat, studentLng: doctorLng,
+    studentAccuracy: 15.9, radiusM: 60, accuracyCapM: 200,
+  };
+  const ignored = evaluateLocation(shared);
+  assert.equal(ignored.ok, false);
+  assert.equal(ignored.code, 'TOO_FAR');
+  assert.ok(Math.abs(ignored.distanceM - 127.8) < 1, ignored.distanceM);
+  assert.equal(ignored.allowedM, 75.9);
+  assert.equal(ignored.studentAccuracyM, 15.9);
+  assert.equal(ignored.doctorAccuracyM, null);
+
+  const reported = evaluateLocation({ ...shared, radiusM: 20 });
+  assert.equal(reported.allowedM, 35.9);
+  assert.equal(reported.ok, false);
+
+  const withDoctor = evaluateLocation({ ...shared, doctorAccuracy: 120 });
+  assert.equal(withDoctor.ok, true, JSON.stringify(withDoctor));
+  assert.equal(withDoctor.allowedM, 195.9);
+  assert.equal(withDoctor.doctorAccuracyM, 120);
+  assert.ok(withDoctor.distanceM <= withDoctor.allowedM);
+});
+
+test('indoor mode records a far fix and does not reject it', () => {
+  const indoor = evaluateLocation({
+    doctorLat: 30, doctorLng: 31, studentLat: 30.002, studentLng: 31,
+    studentAccuracy: 15.9, doctorAccuracy: 120, radiusM: 60, accuracyCapM: 200,
+    indoorMode: true,
+  });
+  assert.equal(indoor.ok, true);
+  assert.equal(indoor.indoor, true);
+  assert.equal(indoor.code, null);
+  assert.ok(indoor.distanceM > 200, indoor.distanceM);
+
+  const missing = evaluateLocation({
+    doctorLat: 30, doctorLng: 31, studentLat: null, studentLng: null,
+    studentAccuracy: null, radiusM: 60, accuracyCapM: 200, indoorMode: true,
+  });
+  assert.equal(missing.ok, true);
+  assert.equal(missing.distanceM, null);
 });
 
 test('a scan without coordinates is rejected when the session has a fence', () => {

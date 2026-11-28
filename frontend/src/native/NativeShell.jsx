@@ -7,6 +7,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
 import { errorText } from '../utils/format';
+import { startLecture } from '../utils/lecture';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import { Alert } from '../components/ui';
@@ -297,16 +298,26 @@ function SessionSheet({ onClose }) {
   const { t, pick } = useLanguage();
   const navigate = useNavigate();
   const offerings = useFetch('/instructor/offerings');
+  const limits = useFetch('/attendance/settings');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [indoorChoice, setIndoorChoice] = useState(null);
+  const [liveAccuracy, setLiveAccuracy] = useState(null);
+  const indoorOn = indoorChoice == null ? !!limits.data?.indoorDefault : indoorChoice;
 
   async function start(offering) {
     setBusy(true);
     setError('');
+    setLiveAccuracy(null);
     try {
-      const response = await api.post('/attendance/qr', { class_id: offering.id });
+      const sessionId = await startLecture({
+        classId: offering.id,
+        resume: !!offering.open_session_id,
+        indoorMode: indoorOn,
+        onSample: (place) => setLiveAccuracy(place.accuracy),
+      });
       onClose();
-      navigate(`/doctor/attendance/${response.data.session_id}`);
+      navigate(`/doctor/attendance/${sessionId}`);
     } catch (err) {
       setError(errorText(err, t));
       setBusy(false);
@@ -316,6 +327,12 @@ function SessionSheet({ onClose }) {
   return (
     <Sheet title={t('native.sessions')} onClose={onClose}>
       <Alert>{error}</Alert>
+      <label className="field">
+        <span>{t('att.indoor')}</span>
+        <input type="checkbox" checked={indoorOn} onChange={(e) => setIndoorChoice(e.target.checked)} />
+      </label>
+      <p className="muted small">{t('att.indoorHint')}</p>
+      {busy && <p className="muted small">{t('att.locating')}{liveAccuracy == null ? '' : ` ${liveAccuracy} m`}</p>}
       {offerings.loading && <p className="muted">{t('common.loading')}</p>}
       {offerings.error && <Alert>{errorText(offerings.error, t)}</Alert>}
       <div className="native-stack">

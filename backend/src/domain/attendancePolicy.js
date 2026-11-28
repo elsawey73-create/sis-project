@@ -3,16 +3,21 @@
 // student can finish the face photo and GPS fix. The database, not the JWT alone,
 // decides which codes are still acceptable: the current one, and the immediately
 // previous one for QR_GRACE_SECONDS after it was replaced.
-// The classroom fence stays 20 m. A phone's reported accuracy is added to that
-// fence, but only up to the accuracy cap: distance <= radius + min(accuracy, cap).
-// Accuracy above the cap is rejected on its own (GPS_INACCURATE) so a very weak
-// fix cannot stretch the fence without limit. Indoor phones often report
-// 100–150 m, so the default cap is 150 m.
+// The classroom fence starts at the base radius (default 60 m). Both the
+// student's accuracy and the doctor's accuracy are added, each clamped to the
+// accuracy cap:
+//   distance <= radius + min(studentAccuracy, cap) + min(doctorAccuracy, cap)
+// A laptop often has no GPS and reports a Wi-Fi or IP location that is off by
+// 100 m or more. Ignoring that error made a student standing next to the
+// laptop look ~100 m away. A student accuracy above the cap is still rejected
+// (GPS_INACCURATE) so one very weak phone fix cannot stretch the fence without
+// limit. Indoor mode skips only this distance decision and still returns the
+// measured distance for the record.
 
 const QR_TTL_SECONDS = 60;
 const QR_GRACE_SECONDS = 60;
-const DEFAULT_RADIUS_M = 20;
-const DEFAULT_ACCURACY_CAP_M = 150;
+const DEFAULT_RADIUS_M = 60;
+const DEFAULT_ACCURACY_CAP_M = 200;
 const DEFAULT_ABSENCE_LIMIT_PCT = 25;
 const APPROACHING_RATIO = 0.8;
 const PHOTO_MAX_BYTES = 900000;
@@ -32,50 +37,75 @@ function haversineMeters(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+function finiteAccuracy(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function locationResult(fields) {
+  return {
+    ok: false,
+    code: null,
+    indoor: false,
+    distanceM: null,
+    studentAccuracyM: null,
+    doctorAccuracyM: null,
+    accuracyM: null,
+    capM: null,
+    radiusM: null,
+    allowedM: null,
+    ...fields,
+  };
+}
+
 // doctor* and student* are numbers. radiusM and accuracyCapM are the active limits.
-// Returns { ok, code, distanceM, radiusM, allowedM }.
+// doctorAccuracy is the accuracy stored when the session opened. indoorMode records
+// the distance and does not reject the scan for being far or poorly fixed.
 function evaluateLocation({
-  doctorLat, doctorLng, studentLat, studentLng, studentAccuracy, radiusM, accuracyCapM,
+  doctorLat, doctorLng, studentLat, studentLng, studentAccuracy, doctorAccuracy,
+  radiusM, accuracyCapM, indoorMode = false,
 }) {
   const radius = Number(radiusM);
   const cap = Number(accuracyCapM);
+  const indoor = !!indoorMode;
   const coords = [doctorLat, doctorLng, studentLat, studentLng].map((value) => {
     if (value == null || value === '') return NaN;
     return Number(value);
   });
-  if (!Number.isFinite(radius) || radius <= 0 || coords.some((n) => !Number.isFinite(n))) {
-    return { ok: false, code: 'LOCATION_REQUIRED', distanceM: null, radiusM: Number.isFinite(radius) ? radius : null, allowedM: null };
-  }
-  if (Math.abs(coords[0]) > 90 || Math.abs(coords[2]) > 90 || Math.abs(coords[1]) > 180 || Math.abs(coords[3]) > 180) {
-    return { ok: false, code: 'LOCATION_REQUIRED', distanceM: null, radiusM: radius, allowedM: null };
+  const studentAcc = finiteAccuracy(studentAccuracy);
+  const doctorAcc = finiteAccuracy(doctorAccuracy);
+  const base = {
+    indoor,
+    studentAccuracyM: studentAcc == null ? null : round1(studentAcc),
+    doctorAccuracyM: doctorAcc == null ? null : round1(doctorAcc),
+    accuracyM: studentAcc == null ? null : round1(studentAcc),
+    capM: Number.isFinite(cap) ? cap : null,
+    radiusM: Number.isFinite(radius) ? radius : null,
+  };
+  const coordsOk = Number.isFinite(radius) && radius > 0
+    && coords.every((n) => Number.isFinite(n))
+    && Math.abs(coords[0]) <= 90 && Math.abs(coords[2]) <= 90
+    && Math.abs(coords[1]) <= 180 && Math.abs(coords[3]) <= 180;
+  if (!coordsOk) {
+    return locationResult({ ...base, ok: indoor, code: indoor ? null : 'LOCATION_REQUIRED' });
   }
   const distance = haversineMeters(coords[0], coords[1], coords[2], coords[3]);
-  const accuracy = Number(studentAccuracy);
-  if (!Number.isFinite(accuracy) || accuracy < 0 || !Number.isFinite(cap)) {
-    return { ok: false, code: 'GPS_INACCURATE', distanceM: round1(distance), accuracyM: null, capM: Number.isFinite(cap) ? cap : null, radiusM: radius, allowedM: null };
-  }
-  if (accuracy > cap) {
-    return {
-      ok: false,
-      code: 'GPS_INACCURATE',
-      distanceM: round1(distance),
-      accuracyM: round1(accuracy),
-      capM: cap,
-      radiusM: radius,
-      allowedM: null,
-    };
-  }
-  const allowed = radius + Math.min(accuracy, cap);
-  const ok = distance <= allowed + 0.05;
-  return {
-    ok,
-    code: ok ? null : 'TOO_FAR',
+  const studentPart = studentAcc == null || !Number.isFinite(cap) ? 0 : Math.min(studentAcc, cap);
+  const doctorPart = doctorAcc == null || !Number.isFinite(cap) ? 0 : Math.min(doctorAcc, cap);
+  const allowed = Number.isFinite(cap) ? round1(radius + studentPart + doctorPart) : null;
+  const measured = {
+    ...base,
     distanceM: round1(distance),
-    accuracyM: round1(accuracy),
-    capM: cap,
-    radiusM: radius,
-    allowedM: round1(allowed),
+    allowedM: allowed,
   };
+  if (indoor) return locationResult({ ...measured, ok: true, code: null });
+  if (studentAcc == null || !Number.isFinite(cap)) {
+    return locationResult({ ...measured, code: 'GPS_INACCURATE' });
+  }
+  if (studentAcc > cap) return locationResult({ ...measured, code: 'GPS_INACCURATE' });
+  const ok = distance <= allowed + 0.05;
+  return locationResult({ ...measured, ok, code: ok ? null : 'TOO_FAR' });
 }
 
 // The presented token must be one of the stored rows that has not expired yet.
