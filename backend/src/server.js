@@ -45,8 +45,9 @@ warnIfNoResendKey();
 
 const app = express();
 app.use(corsMiddleware());
-// Face photos arrive as base64 JPEG on the scan body. 2mb covers a compressed portrait.
-app.use(express.json({ limit: '2mb' }));
+// Face photos arrive as base64 JPEG on the scan body. 4mb leaves room for a portrait
+// plus the JSON wrapper. The scan route still rejects images over 900 KB decoded.
+app.use(express.json({ limit: '4mb' }));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Unidex' }));
 
@@ -70,6 +71,7 @@ app.use('/api/admin', require('./routes/admin'));
 app.use((err, req, res, next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.code, details: err.details });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'MISSING_FIELDS' });
+  if (err.status === 413 || err.type === 'entity.too.large') return res.status(413).json({ error: 'PHOTO_TOO_LARGE' });
   if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'DUPLICATE' });
   if (err.code === 'ER_ROW_IS_REFERENCED_2') return res.status(409).json({ error: 'IN_USE' });
   if (err.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'INVALID_REFERENCE' });

@@ -18,7 +18,8 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD === undefined ? '' : process.e
 process.env.DB_NAME = process.env.DB_NAME || 'unidex_db';
 
 const QR_FIELDS = ['session_id', 'class_id', 'doctor_id', 'qr_token', 'expires_at', 'created_at'];
-const QR_TTL_SECONDS = 20;
+const QR_TTL_SECONDS = 60;
+const QR_JWT_SECONDS = 120;
 const TINY_JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb]), Buffer.alloc(48, 7)]).toString('base64');
 
 function scanBody(sessionId, token, extra = {}) {
@@ -187,11 +188,11 @@ async function call(base, method, apiPath, token, body) {
     assert(Number(created.class_id) === ids.off1, 'class_id is the offering');
     assert(Number(created.doctor_id) === ids.doctor, 'doctor_id is the instructor');
     assert(created.expired === false, 'new code is not expired');
-    assert(created.expires_in <= QR_TTL_SECONDS && created.expires_in >= QR_TTL_SECONDS - 5, `expires_in is about 20 seconds (${created.expires_in})`);
+    assert(created.expires_in <= QR_TTL_SECONDS && created.expires_in >= QR_TTL_SECONDS - 5, `expires_in is about 60 seconds (${created.expires_in})`);
     assert(created.qr_token.length <= 512, `qr_token fits the column (${created.qr_token.length})`);
 
     const payload = jwt.decode(created.qr_token);
-    assert(payload.exp - payload.iat === QR_TTL_SECONDS, 'JWT expires 20 seconds after it is issued');
+    assert(payload.exp - payload.iat === QR_JWT_SECONDS, 'JWT stays valid through the grace window');
     assert(Number(payload.sid) === Number(created.session_id), 'token sid matches the attendance session');
     assert(Number(payload.cid) === ids.off1, 'token carries the class id');
     assert(/^[a-f0-9]{32}$/.test(payload.rnd), 'token carries a random nonce');
@@ -201,7 +202,7 @@ async function call(base, method, apiPath, token, body) {
       'SELECT TIMESTAMPDIFF(SECOND, created_at, expires_at) AS span, session_id, class_id, doctor_id, qr_token, expires_at, created_at FROM qr_attendance_sessions WHERE qr_token = ?',
       [created.qr_token]
     );
-    assert(Number(span.span) === QR_TTL_SECONDS, `stored expiry is 20 seconds (${span.span})`);
+    assert(Number(span.span) === QR_TTL_SECONDS, `stored expiry is 60 seconds (${span.span})`);
     for (const field of QR_FIELDS) assert(span[field] !== null && span[field] !== '', `row stores ${field}`);
 
     const again = await call(base, 'POST', '/attendance/qr', doctor, { class_id: ids.off1 });
@@ -232,10 +233,14 @@ async function call(base, method, apiPath, token, body) {
 
     const refreshed = await call(base, 'POST', `/attendance/sessions/${created.session_id}/qr/refresh`, doctor);
     assert(refreshed.status === 201 && refreshed.data.qr_token && refreshed.data.qr_token !== created.qr_token, 'refresh issues a new token');
-    assert(refreshed.data.expires_in <= QR_TTL_SECONDS && refreshed.data.expires_in >= QR_TTL_SECONDS - 5, 'refreshed code expires in 20 seconds');
+    assert(refreshed.data.expires_in <= QR_TTL_SECONDS && refreshed.data.expires_in >= QR_TTL_SECONDS - 5, 'refreshed code expires in 60 seconds');
 
+    const grace = await call(base, 'POST', '/attendance/scan', student, scanBody(created.session_id, created.qr_token));
+    assert(grace.status === 409 && grace.data.error === 'ALREADY_RECORDED', 'the previous code is still accepted during the grace window');
+    const refreshedAgain = await call(base, 'POST', `/attendance/sessions/${created.session_id}/qr/refresh`, doctor);
+    assert(refreshedAgain.status === 201, 'a second refresh replaces the grace code');
     const stale = await call(base, 'POST', '/attendance/scan', student, scanBody(created.session_id, created.qr_token));
-    assert(stale.status === 400 && stale.data.error === 'QR_EXPIRED', 'refreshed-away token is rejected');
+    assert(stale.status === 400 && stale.data.error === 'QR_EXPIRED', 'a code from two rotations ago is rejected');
     const fresh = await call(base, 'POST', '/attendance/scan', student, scanBody(created.session_id, refreshed.data.qr_token));
     assert(fresh.status === 409 && fresh.data.error === 'ALREADY_RECORDED', 'refreshed token still matches the scan format');
 
@@ -272,7 +277,7 @@ async function call(base, method, apiPath, token, body) {
     }));
     assert(far.status === 400 && far.data.error === 'TOO_FAR', `a far scan is rejected (${far.data && far.data.error})`);
     const poor = await call(base, 'POST', '/attendance/scan', student, scanBody(second.data.session_id, second.data.qr_token, {
-      latitude: 30, longitude: 31, accuracy: 90,
+      latitude: 30, longitude: 31, accuracy: 250,
     }));
     assert(poor.status === 400 && poor.data.error === 'GPS_INACCURATE', 'a poor GPS fix is rejected');
     const presentScan = await call(base, 'POST', '/attendance/scan', student, scanBody(second.data.session_id, second.data.qr_token, {

@@ -81,7 +81,7 @@ npm install
 npm start
 ```
 
-`npm start` runs `node scripts/migrate.js && node src/server.js`. The migrate step is idempotent: it adds missing columns and applies any new `sql/NNN_*.sql` file that is not in `schema_migrations`. A Railway deploy that uses `npm start` applies `005_platform_features.sql` and the attendance columns on boot. `npm run dev` is nodemon on `src/server.js` only, so local development still runs `npm run db:init` when the schema changes. The process listens on `0.0.0.0:$PORT` (`PORT` defaults to 5000). The log line still says `localhost`.
+`npm start` runs `node scripts/migrate.js && node src/server.js`. The migrate step is idempotent: it adds missing columns and applies any new `sql/NNN_*.sql` file that is not in `schema_migrations`. There is no Procfile or railway.toml in this repo, so Railway applies those files only when the service start command is `npm start` (the package default). A start command of `node src/server.js` skips the migration and attendance scans then fail with `SERVER_ERROR` because the new columns are missing. `npm run dev` is nodemon on `src/server.js` only, so local development still runs `npm run db:init` when the schema changes. The process listens on `0.0.0.0:$PORT` (`PORT` defaults to 5000). The log line still says `localhost`.
 
 No new environment variables are required. Attendance radius, GPS accuracy cap, and the global absence limit live in `app_settings` and can be changed by an admin in the dashboard.
 

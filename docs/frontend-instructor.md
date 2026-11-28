@@ -58,7 +58,7 @@ The history table lists session id, date, `present_count`, and a link. Open sess
 
 ### QR session
 
-Polls `GET /attendance/sessions/:id` every 4 seconds. While the session is open, polls `GET .../token` every 20 seconds and renders `QRCodeSVG` at 280 pixels with `includeMargin`. Close posts `.../close`, clears the token, and reloads. A failed close or manual mark stays in the action alert via `errorText`.
+Polls `GET /attendance/sessions/:id` every 4 seconds. While the session is open, the page loads the stored QR and refreshes it about every 60 seconds. It renders `QRCodeSVG` at 280 pixels with `includeMargin`. Close posts `.../close`, clears the token, and reloads. A failed close or manual mark stays in the action alert via `errorText`.
 
 Each student has a `<select>` of `present`, `late`, `excused`, `absent`. The control adds `status-present`, `status-late`, or `status-absent`, which only changes the border color. Excused keeps the default border. Change calls `PUT .../students/:studentId`. Null status is shown as `absent`.
 

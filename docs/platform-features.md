@@ -6,7 +6,7 @@ These routes sit on top of the existing roles. A student only sees their own gra
 
 ## Attendance
 
-See [Attendance](attendance.md). Start Lecture is `POST /api/attendance/qr` with `class_id`, `latitude`, `longitude`, `accuracy`, and optional `auto_close_minutes`. The doctor screen refreshes the QR about every 20 seconds.
+See [Attendance](attendance.md). Start Lecture is `POST /api/attendance/qr` with `class_id`, `latitude`, `longitude`, `accuracy`, and optional `auto_close_minutes`. The doctor screen refreshes the QR about every 60 seconds. The previous code stays scannable for 60 seconds after that refresh.
 
 ## Notifications
 
