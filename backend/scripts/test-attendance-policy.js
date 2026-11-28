@@ -47,20 +47,34 @@ test('location allows a reading inside the radius plus reported accuracy', () =>
 
   const far = evaluateLocation({
     doctorLat: 30, doctorLng: 31, studentLat: 30.0005, studentLng: 31,
-    studentAccuracy: 5, radiusM: 20, accuracyCapM: 40,
+    studentAccuracy: 5, radiusM: 20, accuracyCapM: 150,
   });
   assert.equal(far.ok, false);
   assert.equal(far.code, 'TOO_FAR');
   assert.ok(far.distanceM > 50);
+  assert.equal(far.allowedM, 25);
+});
+
+test('a normal indoor accuracy is accepted when the point is inside radius plus that accuracy', () => {
+  const indoor = evaluateLocation({
+    doctorLat: 30, doctorLng: 31, studentLat: 30.0009, studentLng: 31,
+    studentAccuracy: 121.9, radiusM: 20, accuracyCapM: 150,
+  });
+  assert.equal(indoor.ok, true, JSON.stringify(indoor));
+  assert.ok(indoor.distanceM > 90 && indoor.distanceM < 110, indoor.distanceM);
+  assert.equal(indoor.allowedM, 141.9);
 });
 
 test('a poor GPS fix is rejected instead of expanding the fence', () => {
   const poor = evaluateLocation({
     doctorLat: 30, doctorLng: 31, studentLat: 30.001, studentLng: 31,
-    studentAccuracy: 200, radiusM: 20, accuracyCapM: 120,
+    studentAccuracy: 180, radiusM: 20, accuracyCapM: 150,
   });
   assert.equal(poor.ok, false);
   assert.equal(poor.code, 'GPS_INACCURATE');
+  assert.equal(poor.accuracyM, 180);
+  assert.equal(poor.capM, 150);
+  assert.equal(poor.allowedM, null);
 });
 
 test('a scan without coordinates is rejected when the session has a fence', () => {

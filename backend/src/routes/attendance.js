@@ -449,7 +449,10 @@ router.post('/scan', student, async (req, res) => {
       accuracyCapM: limits.accuracyCapM,
     });
     if (!verdict.ok) {
-      throw new HttpError(400, verdict.code, { distance_m: verdict.distanceM, radius_m: verdict.radiusM });
+      const details = verdict.code === 'GPS_INACCURATE'
+        ? { accuracy_m: verdict.accuracyM, cap_m: verdict.capM }
+        : { distance_m: verdict.distanceM, allowed_m: verdict.allowedM };
+      throw new HttpError(400, verdict.code, details);
     }
     distance = verdict.distanceM;
     studentAccuracy = point.accuracy;

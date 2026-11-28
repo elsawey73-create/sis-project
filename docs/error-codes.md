@@ -63,8 +63,8 @@ Keep client copy and server codes aligned. `translations.js` has an `error.*` en
 | `DEVICE_REQUIRED` | 400 | Scan without `device_id` | |
 | `DEVICE_ALREADY_USED` | 409 | Another student already used this device in the session | |
 | `LOCATION_REQUIRED` | 400 | Session has a fence and the scan has no coordinates | |
-| `GPS_INACCURATE` | 400 | Reported accuracy is above the cap | `{ distance_m }` |
-| `TOO_FAR` | 400 | Distance is outside radius plus reported accuracy | `{ distance_m, radius_m }` |
+| `GPS_INACCURATE` | 400 | Reported accuracy is above the cap (default 150 m) | `{ accuracy_m, cap_m }` |
+| `TOO_FAR` | 400 | Distance is outside radius plus min(accuracy, cap) | `{ distance_m, allowed_m }` |
 | `SESSION_CLOSED` | 400 | Token request or scan when the session is not open | |
 | `INVALID_RESET_TOKEN` | 400 | Reset token missing from the table, already used, or expired | |
 | `RATE_LIMITED` | 429 | Password reset request or confirm over the in-memory per-IP or per-identifier limit | |
