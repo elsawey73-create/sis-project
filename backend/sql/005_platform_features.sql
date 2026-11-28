@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES
   ('attendance_radius_m', '20'),
-  ('attendance_accuracy_cap_m', '120'),
+  ('attendance_accuracy_cap_m', '150'),
   ('absence_limit_pct', '25');
 
 CREATE TABLE IF NOT EXISTS activity_log (

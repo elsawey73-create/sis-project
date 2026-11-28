@@ -3,15 +3,16 @@
 // student can finish the face photo and GPS fix. The database, not the JWT alone,
 // decides which codes are still acceptable: the current one, and the immediately
 // previous one for QR_GRACE_SECONDS after it was replaced.
-// A scan is inside the room when the measured distance, plus the phone's reported
-// accuracy, still falls inside the configured radius. A very large accuracy reading
-// is rejected instead of widening the fence without limit. Indoor phones often
-// report 50–100 m, so the default cap is 120 m rather than 40 m.
+// The classroom fence stays 20 m. A phone's reported accuracy is added to that
+// fence, but only up to the accuracy cap: distance <= radius + min(accuracy, cap).
+// Accuracy above the cap is rejected on its own (GPS_INACCURATE) so a very weak
+// fix cannot stretch the fence without limit. Indoor phones often report
+// 100–150 m, so the default cap is 150 m.
 
 const QR_TTL_SECONDS = 60;
 const QR_GRACE_SECONDS = 60;
 const DEFAULT_RADIUS_M = 20;
-const DEFAULT_ACCURACY_CAP_M = 120;
+const DEFAULT_ACCURACY_CAP_M = 150;
 const DEFAULT_ABSENCE_LIMIT_PCT = 25;
 const APPROACHING_RATIO = 0.8;
 const PHOTO_MAX_BYTES = 900000;
@@ -50,15 +51,28 @@ function evaluateLocation({
   }
   const distance = haversineMeters(coords[0], coords[1], coords[2], coords[3]);
   const accuracy = Number(studentAccuracy);
-  if (!Number.isFinite(accuracy) || accuracy < 0 || !Number.isFinite(cap) || accuracy > cap) {
-    return { ok: false, code: 'GPS_INACCURATE', distanceM: round1(distance), radiusM: radius, allowedM: null };
+  if (!Number.isFinite(accuracy) || accuracy < 0 || !Number.isFinite(cap)) {
+    return { ok: false, code: 'GPS_INACCURATE', distanceM: round1(distance), accuracyM: null, capM: Number.isFinite(cap) ? cap : null, radiusM: radius, allowedM: null };
   }
-  const allowed = radius + accuracy;
+  if (accuracy > cap) {
+    return {
+      ok: false,
+      code: 'GPS_INACCURATE',
+      distanceM: round1(distance),
+      accuracyM: round1(accuracy),
+      capM: cap,
+      radiusM: radius,
+      allowedM: null,
+    };
+  }
+  const allowed = radius + Math.min(accuracy, cap);
   const ok = distance <= allowed + 0.05;
   return {
     ok,
     code: ok ? null : 'TOO_FAR',
     distanceM: round1(distance),
+    accuracyM: round1(accuracy),
+    capM: cap,
     radiusM: radius,
     allowedM: round1(allowed),
   };
