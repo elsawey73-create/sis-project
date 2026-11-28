@@ -45,7 +45,7 @@ function markLabel(status, sessionOpen) {
 async function sessionReportXlsx(session, students) {
   return workbookBuffer((workbook) => {
     addSheet(workbook, 'Session', [
-      'Student code', 'Name (AR)', 'Name (EN)', 'Status', 'Method', 'Marked by', 'Distance m', 'Scanned at',
+      'Student code', 'Name (AR)', 'Name (EN)', 'Status', 'Method', 'Marked by', 'Distance m', 'Student accuracy m', 'Indoor mode', 'Scanned at',
     ], students.map((s) => [
       s.student_code,
       s.full_name_ar,
@@ -54,8 +54,19 @@ async function sessionReportXlsx(session, students) {
       s.method || '',
       s.marked_by_en || s.marked_by_ar || '',
       s.distance_m == null ? '' : Number(s.distance_m),
+      s.accuracy_m == null ? '' : Number(s.accuracy_m),
+      Number(session.indoor_mode) === 1 ? 'yes' : '',
       s.scanned_at || '',
     ]));
+    addSheet(workbook, 'Place', [
+      'Indoor mode', 'Classroom latitude', 'Classroom longitude', 'Classroom accuracy m', 'Radius m',
+    ], [[
+      Number(session.indoor_mode) === 1 ? 'yes' : 'no',
+      session.latitude ?? '',
+      session.longitude ?? '',
+      session.accuracy_m ?? '',
+      session.radius_m ?? '',
+    ]]);
   });
 }
 
@@ -64,12 +75,14 @@ async function sessionReportPdf(session, students) {
     writeLine(doc, `Unidex attendance — ${session.code}`, { size: 16 });
     writeLine(doc, `${session.name_en || ''} / ${session.name_ar || ''}`);
     writeLine(doc, `Date ${session.session_date} · ${session.status}`);
+    writeLine(doc, `Indoor mode ${Number(session.indoor_mode) === 1 ? 'on' : 'off'} · classroom accuracy ${session.accuracy_m == null ? '—' : `${session.accuracy_m} m`}`);
     doc.moveDown(0.5);
     students.forEach((s) => {
       const status = markLabel(s.status, session.status === 'open');
       const distance = s.distance_m == null ? '' : ` · ${s.distance_m} m`;
+      const indoor = Number(session.indoor_mode) === 1 ? ' · indoor' : '';
       const manual = s.method === 'manual' ? ` · manual ${s.marked_by_en || s.marked_by_ar || ''}` : '';
-      writeLine(doc, `${s.student_code}  ${s.full_name_en || s.full_name_ar}  ${status}${manual}${distance}`);
+      writeLine(doc, `${s.student_code}  ${s.full_name_en || s.full_name_ar}  ${status}${manual}${distance}${indoor}`);
     });
   });
 }
@@ -82,7 +95,7 @@ async function courseReportXlsx(offering, summary, sessions) {
       s.student_code, s.full_name_ar, s.full_name_en, s.attended, s.total_sessions, s.absent, s.absent_pct,
     ]));
     addSheet(workbook, 'Sessions', [
-      'Date', 'Session', 'Student code', 'Name', 'Status', 'Method',
+      'Date', 'Session', 'Student code', 'Name', 'Status', 'Method', 'Indoor mode',
     ], sessions);
   });
 }
@@ -106,9 +119,10 @@ async function studentExportXlsx({ grades, attendance, schedule }) {
       g.semester_en || g.semester_ar, g.code, g.name_en || g.name_ar, g.credit_hours, g.total, g.letter, g.points, g.replaced ? 'no' : 'yes',
     ]));
     addSheet(workbook, 'Attendance', [
-      'Semester', 'Code', 'Course', 'Date', 'Status', 'Method', 'Distance m',
+      'Semester', 'Code', 'Course', 'Date', 'Status', 'Method', 'Distance m', 'Indoor mode',
     ], attendance.map((a) => [
       a.semester_en || a.semester_ar, a.code, a.name_en || a.name_ar, a.session_date, a.status || (a.session_status === 'closed' ? 'absent' : 'unrecorded'), a.method || '', a.distance_m ?? '',
+      Number(a.indoor_mode) === 1 ? 'yes' : '',
     ]));
     addSheet(workbook, 'Schedule', [
       'Code', 'Course', 'Section', 'Day', 'Start', 'End', 'Room', 'Type',

@@ -101,6 +101,7 @@ async function patchFeatures(conn) {
   await addColumn(conn, 'attendance_sessions', 'longitude', 'DECIMAL(9,6) NULL');
   await addColumn(conn, 'attendance_sessions', 'accuracy_m', 'DECIMAL(8,1) NULL');
   await addColumn(conn, 'attendance_sessions', 'radius_m', 'INT NULL');
+  await addColumn(conn, 'attendance_sessions', 'indoor_mode', 'TINYINT(1) NOT NULL DEFAULT 0');
   await addColumn(conn, 'attendance_sessions', 'auto_close_at', 'DATETIME NULL');
   await addColumn(conn, 'attendance_records', 'photo', 'MEDIUMBLOB NULL');
   await addColumn(conn, 'attendance_records', 'photo_mime', 'VARCHAR(40) NULL');

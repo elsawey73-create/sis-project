@@ -154,7 +154,7 @@ router.get('/export.xlsx', async (req, res) => {
   });
   const [attendance] = await db.query(
     `SELECT sm.name_ar AS semester_ar, sm.name_en AS semester_en, c.code, c.name_ar, c.name_en,
-            s.session_date, s.status AS session_status, ar.status, ar.method, ar.distance_m
+            s.session_date, s.status AS session_status, s.indoor_mode, ar.status, ar.method, ar.distance_m
      FROM enrollments e
      JOIN course_offerings o ON o.id = e.offering_id
      JOIN semesters sm ON sm.id = o.semester_id

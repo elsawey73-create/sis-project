@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
-import { Alert, LoadError, Loading, Stat } from '../../components/ui';
+import { Alert, LoadError, Loading, Stat, Tag } from '../../components/ui';
 import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
 import { errorText } from '../../utils/format';
 import { downloadFile } from '../../utils/download';
+import { bestPosition } from '../../utils/geo';
 
 function formatRemaining(totalSeconds) {
   const s = Math.max(0, Number(totalSeconds) || 0);
@@ -27,6 +28,8 @@ export default function AttendanceSession() {
   const [error, setError] = useState('');
   const { toast } = useFeedback();
   const [refreshing, setRefreshing] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [liveAccuracy, setLiveAccuracy] = useState(null);
   const [photos, setPhotos] = useState({});
   const photosRef = useRef({});
 
@@ -126,6 +129,38 @@ export default function AttendanceSession() {
     }
   }
 
+  async function refreshLocation() {
+    setLocating(true);
+    setLiveAccuracy(null);
+    try {
+      const place = await bestPosition({ onSample: (sample) => setLiveAccuracy(sample.accuracy) });
+      await api.post(`/attendance/sessions/${id}/location`, {
+        latitude: place.latitude,
+        longitude: place.longitude,
+        accuracy: place.accuracy,
+      });
+      toast({ type: 'success', message: `${t('att.doctorAccuracy')}: ${place.accuracy == null ? '—' : `${place.accuracy} m`}` });
+      loadInfo();
+    } catch (e) {
+      const text = errorText(e, t);
+      setError(text);
+      toast({ type: 'error', message: text });
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function setIndoor(next) {
+    try {
+      await api.put(`/attendance/sessions/${id}/indoor`, { indoor_mode: next });
+      loadInfo();
+    } catch (e) {
+      const text = errorText(e, t);
+      setError(text);
+      toast({ type: 'error', message: text });
+    }
+  }
+
   async function close() {
     try {
       await api.post(`/attendance/sessions/${id}/close`);
@@ -163,8 +198,25 @@ export default function AttendanceSession() {
       <div className="card">
         <div className="row between">
           <h2 className="m0">{native ? `${session.code} ${pick(session.name_ar, session.name_en)}` : `${t('nav.attendance')} — ${session.code} ${pick(session.name_ar, session.name_en)}`}</h2>
-          <Link to={`/doctor/offerings/${session.offering_id}`}>← {t('doc.gradesStudents')}</Link>
+          <span className="row">
+            {Number(session.indoor_mode) === 1 && <Tag kind="info">{t('att.indoor')}</Tag>}
+            <Link to={`/doctor/offerings/${session.offering_id}`}>← {t('doc.gradesStudents')}</Link>
+          </span>
         </div>
+        <p className="muted small">
+          {t('att.doctorAccuracy')}: {session.accuracy_m == null ? t('att.noAccuracy') : `${session.accuracy_m} m`}
+          {locating ? ` · ${t('att.locating')}${liveAccuracy == null ? '' : ` ${liveAccuracy} m`}` : ''}
+        </p>
+        {open && (
+          <div className="row">
+            <button type="button" className="b b-ghost" disabled={locating} onClick={refreshLocation}>{t('att.refreshLocation')}</button>
+            <label className="field">
+              <input type="checkbox" checked={Number(session.indoor_mode) === 1} onChange={(e) => setIndoor(e.target.checked)} />
+              <span>{t('att.indoor')}</span>
+            </label>
+          </div>
+        )}
+        <p className="muted small">{t('att.indoorHint')}</p>
         {loadError && <LoadError error={loadError} onRetry={loadInfo} />}
         <Alert>{error}</Alert>
       </div>
@@ -216,7 +268,8 @@ export default function AttendanceSession() {
                   <strong>{pick(s.full_name_ar, s.full_name_en)}</strong>
                   <div className="muted small"><bdi>{s.student_code}</bdi></div>
                   {s.method === 'manual' && <div className="muted small">{t('att.manualBy')} {pick(s.marked_by_ar, s.marked_by_en)}</div>}
-                  {s.distance_m != null && <div className="muted small">{t('att.distance')}: {s.distance_m} m</div>}
+                  {s.distance_m != null && <div className="muted small">{t('att.distance')}: {s.distance_m} m{s.accuracy_m == null ? '' : ` · ${t('att.studentAccuracy')}: ${s.accuracy_m} m`}</div>}
+                  {Number(session.indoor_mode) === 1 && s.status && <Tag kind="info">{t('att.indoor')}</Tag>}
                 </div>
                 <select className={`status-select status-${s.status || 'absent'}`} value={s.status || 'absent'} onChange={(e) => mark(s.student_id, e.target.value)} aria-label={t('att.attended')}>
                   {['present', 'late', 'excused', 'absent'].map((v) => <option key={v} value={v}>{t('att.s.' + v)}</option>)}

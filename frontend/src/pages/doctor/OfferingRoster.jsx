@@ -256,6 +256,7 @@ export default function OfferingRoster() {
                 <div>
                   <strong>{s.session_date}</strong>
                   <div className="muted small">{t('att.attended')}: {s.present_count}</div>
+                  {Number(s.indoor_mode) === 1 && <Tag kind="info">{t('att.indoor')}</Tag>}
                 </div>
                 {s.status === 'open' ? (
                   <button type="button" className="b b-primary" disabled={qrBusy === s.id} onClick={() => openQr(s.id)}>{t('doc.generateQr')}</button>
@@ -274,7 +275,7 @@ export default function OfferingRoster() {
                 {sessions.data.map((s) => (
                   <tr key={s.id}>
                     <td className="card-title" data-label="#">#{s.id}</td>
-                    <td data-label={t('att.date')}>{s.session_date}</td>
+                    <td data-label={t('att.date')}>{s.session_date} {Number(s.indoor_mode) === 1 && <Tag kind="info">{t('att.indoor')}</Tag>}</td>
                     <td data-label={t('att.attended')}>{s.present_count}</td>
                     <td data-label="" className="actions">
                       {s.status === 'open' ? (

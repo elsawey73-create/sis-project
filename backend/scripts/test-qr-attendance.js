@@ -296,6 +296,40 @@ async function call(base, method, apiPath, token, body) {
       latitude: 30, longitude: 31, accuracy: 8, device_id: 'room-device',
     }));
     assert(blocked.status === 409 && blocked.data.error === 'DEVICE_ALREADY_USED', 'a second student cannot use the same device in this session');
+    assert(far.data.details && far.data.details.allowed_m === 33, `far scan reports the widened fence (${JSON.stringify(far.data.details)})`);
+    assert(far.data.details.student_accuracy_m === 8 && far.data.details.doctor_accuracy_m === 5, 'far scan reports both accuracies');
+
+    const moved = await call(base, 'POST', `/attendance/sessions/${second.data.session_id}/location`, doctor, {
+      latitude: 30, longitude: 31, accuracy: 120,
+    });
+    assert(moved.status === 200 && moved.data.accuracy_m === 120, 'the doctor can replace the classroom fix');
+    ids.laptopStudent = await insertUser(`qr3${stamp}`, 'student');
+    await db.query(
+      'INSERT INTO students (user_id, student_code, department_id, level, admission_year) VALUES (?,?,?,?,?)',
+      [ids.laptopStudent, `qr3${stamp}`, ids.dept, 1, 2026]
+    );
+    await db.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [ids.laptopStudent, ids.off2]);
+    const laptopToken = signAccessToken({ id: ids.laptopStudent, role: 'student', token_version: 0 });
+    const laptopScan = await call(base, 'POST', '/attendance/scan', laptopToken, scanBody(second.data.session_id, second.data.qr_token, {
+      latitude: 30 + (127.8 / 111320), longitude: 31, accuracy: 15.9, device_id: 'laptop-case',
+    }));
+    assert(laptopScan.status === 200 && laptopScan.data.status === 'present', `a 127.8 m gap passes when the doctor accuracy is 120 m (${laptopScan.data && laptopScan.data.error})`);
+
+    const indoorOn = await call(base, 'PUT', `/attendance/sessions/${second.data.session_id}/indoor`, doctor, { indoor_mode: true });
+    assert(indoorOn.status === 200 && indoorOn.data.indoor_mode === true, 'the doctor can turn indoor mode on');
+    ids.indoorStudent = await insertUser(`qr4${stamp}`, 'student');
+    await db.query(
+      'INSERT INTO students (user_id, student_code, department_id, level, admission_year) VALUES (?,?,?,?,?)',
+      [ids.indoorStudent, `qr4${stamp}`, ids.dept, 1, 2026]
+    );
+    await db.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [ids.indoorStudent, ids.off2]);
+    const indoorToken = signAccessToken({ id: ids.indoorStudent, role: 'student', token_version: 0 });
+    const indoorScan = await call(base, 'POST', '/attendance/scan', indoorToken, scanBody(second.data.session_id, second.data.qr_token, {
+      latitude: 30.01, longitude: 31, accuracy: 12, device_id: 'indoor-device',
+    }));
+    assert(indoorScan.status === 200, `indoor mode skips the distance check (${indoorScan.data && indoorScan.data.error})`);
+    const indoorInfo = await call(base, 'GET', `/attendance/sessions/${second.data.session_id}`, doctor);
+    assert(Number(indoorInfo.data.session.indoor_mode) === 1, 'the session reports indoor mode');
 
     console.log('QR attendance tests passed');
   } finally {
@@ -307,7 +341,7 @@ async function call(base, method, apiPath, token, body) {
     }
     if (ids.course) await db.query('DELETE FROM courses WHERE id = ?', [ids.course]);
     if (ids.semester) await db.query('DELETE FROM semesters WHERE id = ?', [ids.semester]);
-    const userIds = [ids.doctor, ids.other, ids.student, ids.outsider, ids.secondStudent].filter(Boolean);
+    const userIds = [ids.doctor, ids.other, ids.student, ids.outsider, ids.secondStudent, ids.laptopStudent, ids.indoorStudent].filter(Boolean);
     if (userIds.length) {
       await db.query(`DELETE FROM notifications WHERE user_id IN (${userIds.map(() => '?').join(',')})`, userIds);
       await db.query(`DELETE FROM notification_dedup WHERE user_id IN (${userIds.map(() => '?').join(',')})`, userIds).catch(() => {});

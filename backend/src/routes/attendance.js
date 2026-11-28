@@ -79,15 +79,47 @@ function optionalPoint(body) {
   return { latitude, longitude, accuracy: Number.isFinite(accuracy) ? accuracy : null };
 }
 
-async function rememberPlace(sessionId, body) {
+function indoorFlag(body) {
+  if (!body || body.indoor_mode === undefined || body.indoor_mode === null || body.indoor_mode === '') return null;
+  if (body.indoor_mode === true || body.indoor_mode === 1 || body.indoor_mode === '1' || body.indoor_mode === 'true') return 1;
+  if (body.indoor_mode === false || body.indoor_mode === 0 || body.indoor_mode === '0' || body.indoor_mode === 'false') return 0;
+  return null;
+}
+
+function locationDetails(verdict) {
+  return {
+    distance_m: verdict.distanceM,
+    allowed_m: verdict.allowedM,
+    student_accuracy_m: verdict.studentAccuracyM,
+    doctor_accuracy_m: verdict.doctorAccuracyM,
+    cap_m: verdict.capM,
+    radius_m: verdict.radiusM,
+  };
+}
+
+async function rememberPlace(sessionId, body, { replace = false, created = false } = {}) {
   const point = optionalPoint(body);
   if (point) {
-    await db.query(
-      `UPDATE attendance_sessions
-       SET latitude = COALESCE(latitude, ?), longitude = COALESCE(longitude, ?), accuracy_m = COALESCE(accuracy_m, ?)
-       WHERE id = ?`,
-      [point.latitude, point.longitude, point.accuracy, sessionId]
-    );
+    if (replace) {
+      await db.query(
+        'UPDATE attendance_sessions SET latitude = ?, longitude = ?, accuracy_m = ? WHERE id = ?',
+        [point.latitude, point.longitude, point.accuracy, sessionId]
+      );
+    } else {
+      await db.query(
+        `UPDATE attendance_sessions
+         SET latitude = COALESCE(latitude, ?), longitude = COALESCE(longitude, ?), accuracy_m = COALESCE(accuracy_m, ?)
+         WHERE id = ?`,
+        [point.latitude, point.longitude, point.accuracy, sessionId]
+      );
+    }
+  }
+  const flag = indoorFlag(body);
+  if (flag != null) {
+    await db.query('UPDATE attendance_sessions SET indoor_mode = ? WHERE id = ?', [flag, sessionId]);
+  } else if (created) {
+    const limits = await attendanceLimits();
+    await db.query('UPDATE attendance_sessions SET indoor_mode = ? WHERE id = ?', [limits.indoorDefault ? 1 : 0, sessionId]);
   }
   const radius = Number(body?.radius_m);
   if (Number.isFinite(radius) && radius >= 5 && radius <= 500) {
@@ -193,7 +225,7 @@ router.post('/sessions', instructor, async (req, res) => {
   if (!offering_id) throw new HttpError(400, 'MISSING_FIELDS');
   await ownOfferingId(offering_id, req.user.id);
   const opened = await openOrCreateSession(offering_id, req.user.id, meeting_id);
-  await rememberPlace(opened.id, req.body);
+  await rememberPlace(opened.id, req.body, { created: opened.created });
   await audit(req.user.id, opened.created ? 'attendance.open' : 'attendance.resume', 'attendance_session', opened.id, `offering ${offering_id}`);
   if (!opened.created) return res.json({ id: opened.id });
   res.status(201).json({ id: opened.id });
@@ -237,7 +269,7 @@ router.post('/qr', instructor, async (req, res) => {
   if (classId === undefined || classId === null || classId === '') throw new HttpError(400, 'MISSING_FIELDS');
   await ownOfferingId(classId, req.user.id);
   const opened = await openOrCreateSession(classId, req.user.id, req.body.meeting_id);
-  await rememberPlace(opened.id, req.body);
+  await rememberPlace(opened.id, req.body, { created: opened.created });
   const s = requireOpen(await ownSession(req, opened.id));
   await audit(req.user.id, 'attendance.qr', 'attendance_session', s.id, `offering ${classId}`);
   const active = await selectQr('session_id = ? AND expires_at > NOW()', [s.id]);
@@ -276,6 +308,23 @@ router.get('/sessions/:id/report', instructor, async (req, res) => {
   res.send(Buffer.from(body));
 });
 
+router.post('/sessions/:id/location', instructor, async (req, res) => {
+  const s = requireOpen(await ownSession(req));
+  const point = optionalPoint(req.body);
+  if (!point) throw new HttpError(400, 'LOCATION_REQUIRED');
+  await rememberPlace(s.id, req.body, { replace: true });
+  res.json({ latitude: point.latitude, longitude: point.longitude, accuracy_m: point.accuracy });
+});
+
+router.put('/sessions/:id/indoor', instructor, async (req, res) => {
+  const s = requireOpen(await ownSession(req));
+  const flag = indoorFlag(req.body);
+  if (flag == null) throw new HttpError(400, 'MISSING_FIELDS');
+  await db.query('UPDATE attendance_sessions SET indoor_mode = ? WHERE id = ?', [flag, s.id]);
+  await audit(req.user.id, 'attendance.indoor', 'attendance_session', s.id, flag ? 'on' : 'off');
+  res.json({ indoor_mode: flag === 1 });
+});
+
 router.post('/sessions/:id/close', instructor, async (req, res) => {
   const s = await ownSession(req);
   await db.query("UPDATE attendance_sessions SET status = 'closed', closed_at = NOW() WHERE id = ? AND status = 'open'", [s.id]);
@@ -312,7 +361,7 @@ router.put('/sessions/:id/students/:studentId', instructor, async (req, res) => 
 router.get('/offering/:id/sessions', instructor, async (req, res) => {
   await ownOfferingId(req.params.id, req.user.id);
   const [rows] = await db.query(
-    `SELECT s.id, s.session_date, s.opened_at, s.closed_at, s.status,
+    `SELECT s.id, s.session_date, s.opened_at, s.closed_at, s.status, s.indoor_mode, s.accuracy_m,
             (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id = s.id) AS present_count
      FROM attendance_sessions s WHERE s.offering_id = ? ORDER BY s.id DESC`,
     [req.params.id]
@@ -343,7 +392,7 @@ router.get('/offerings/:id/report', instructor, async (req, res) => {
   );
   const summary = students.map((row) => ({ ...row, ...absenceStanding({ attended: row.attended, totalSessions: row.total_sessions, limitPct: limit }) }));
   const [detail] = await db.query(
-    `SELECT s.id, s.session_date, s.status AS session_status, st.student_code, u.full_name_en, ar.status, ar.method
+    `SELECT s.id, s.session_date, s.status AS session_status, s.indoor_mode, st.student_code, u.full_name_en, ar.status, ar.method
      FROM attendance_sessions s
      JOIN enrollments e ON e.offering_id = s.offering_id AND ${occupying('e.status')}
      JOIN users u ON u.id = e.student_id
@@ -355,6 +404,7 @@ router.get('/offerings/:id/report', instructor, async (req, res) => {
   );
   const flat = detail.map((row) => [
     row.session_date, row.id, row.student_code, row.full_name_en, row.status || (row.session_status === 'closed' ? 'absent' : 'unrecorded'), row.method || '',
+    Number(row.indoor_mode) === 1 ? 'yes' : '',
   ]);
   const format = req.query.format === 'pdf' ? 'pdf' : 'xlsx';
   const body = format === 'pdf'
@@ -445,19 +495,18 @@ router.post('/scan', student, async (req, res) => {
       studentLat: point ? point.latitude : null,
       studentLng: point ? point.longitude : null,
       studentAccuracy: point ? point.accuracy : null,
+      doctorAccuracy: s.accuracy_m,
       radiusM: s.radius_m || limits.radiusM,
       accuracyCapM: limits.accuracyCapM,
+      indoorMode: Number(s.indoor_mode) === 1,
     });
-    if (!verdict.ok) {
-      const details = verdict.code === 'GPS_INACCURATE'
-        ? { accuracy_m: verdict.accuracyM, cap_m: verdict.capM }
-        : { distance_m: verdict.distanceM, allowed_m: verdict.allowedM };
-      throw new HttpError(400, verdict.code, details);
-    }
+    if (!verdict.ok) throw new HttpError(400, verdict.code, locationDetails(verdict));
     distance = verdict.distanceM;
-    studentAccuracy = point.accuracy;
-    studentLat = point.latitude;
-    studentLng = point.longitude;
+    if (point) {
+      studentAccuracy = point.accuracy;
+      studentLat = point.latitude;
+      studentLng = point.longitude;
+    }
   }
 
   const [[used]] = await db.query(
@@ -534,7 +583,7 @@ router.get('/me/history', student, async (req, res) => {
   const [rows] = await db.query(
     `SELECT s.id AS session_id, s.session_date, s.status AS session_status, o.id AS offering_id,
             c.code, c.name_ar, c.name_en, sm.id AS semester_id, sm.name_ar AS semester_ar, sm.name_en AS semester_en,
-            ar.status, ar.method, ar.distance_m, ar.scanned_at
+            ar.status, ar.method, ar.distance_m, ar.accuracy_m, ar.scanned_at, s.indoor_mode, s.accuracy_m AS doctor_accuracy_m
      FROM enrollments e
      JOIN course_offerings o ON o.id = e.offering_id
      JOIN courses c ON c.id = o.course_id
