@@ -49,7 +49,7 @@ export default function Notifications() {
   return (
     <div className={native ? 'native-stack' : 'card'}>
       <div className="row between">
-        <h2 className="m0">{t('nav.notifications')}</h2>
+        {!native && <h2 className="m0">{t('nav.notifications')}</h2>}
         <button className="b b-ghost" onClick={async () => { await api.post('/notifications/read-all'); reload(); }}>{t('notif.readAll')}</button>
       </div>
       {data.length === 0 && <p className="muted">{t('notif.none')}</p>}

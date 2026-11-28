@@ -27,8 +27,8 @@ export default function Attend() {
   }
 
   return (
-    <div className="card center-card">
-      <h2 className="m0">{t('nav.attendance')}</h2>
+    <div className={isNativeApp() ? 'native-stack' : 'card center-card'}>
+      {!isNativeApp() && <h2 className="m0">{t('nav.attendance')}</h2>}
       <div className="scan-steps" aria-hidden="true">
         <span className={`scan-step${state.status === 'none' || state.status === 'capture' ? ' is-on' : ''}`}>{t('att.stepPhoto')}</span>
         <span className={`scan-step${state.status === 'loading' ? ' is-on' : ''}`}>{t('att.stepPlace')}</span>
