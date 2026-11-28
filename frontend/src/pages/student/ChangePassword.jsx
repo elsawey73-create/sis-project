@@ -12,7 +12,6 @@ function AccountCard({ title, children }) {
     return (
       <div className="native-stack">
         <article className="native-card">
-          <h2 className="m0">{title}</h2>
           {children}
         </article>
       </div>

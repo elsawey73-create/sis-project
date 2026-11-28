@@ -1,6 +1,7 @@
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { LoadError, Loading, Tag } from '../../components/ui';
+import { isNativeApp } from '../../native/platform';
 import { hhmm } from '../../utils/format';
 
 const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
@@ -15,9 +16,10 @@ export default function Calendar() {
   const meetings = events.filter((event) => event.type === 'meeting');
   const markers = events.filter((event) => event.type === 'registration' || event.type === 'term');
 
+  const native = isNativeApp();
   return (
-    <div className="card">
-      <h2 className="m0">{t('cal.title')}</h2>
+    <div className={native ? 'native-stack' : 'card'}>
+      {!native && <h2 className="m0">{t('cal.title')}</h2>}
       {data.semester && <p className="muted">{pick(data.semester.name_ar, data.semester.name_en)}</p>}
       {events.length === 0 && <p className="muted">{t('cal.none')}</p>}
       <div className="stack">

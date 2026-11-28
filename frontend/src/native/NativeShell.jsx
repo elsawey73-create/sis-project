@@ -7,7 +7,6 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
 import { errorText } from '../utils/format';
-import Brand from '../components/Brand';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import { Alert } from '../components/ui';
@@ -126,16 +125,12 @@ export default function NativeShell() {
   return (
     <div className="native-shell">
       <header className="native-topbar">
-        {showBack ? (
+        {showBack && (
           <button type="button" className="native-back" onClick={() => navigate(-1)} aria-label={t('native.back')}>
             <Icon name="back" />
           </button>
-        ) : <Brand compact />}
+        )}
         <h1 className="native-top-title">{title}</h1>
-        <div className="native-top-actions">
-          <ThemeSwitcher />
-          <LanguageSwitcher />
-        </div>
       </header>
 
       <main className="native-stage">
@@ -187,6 +182,10 @@ export default function NativeShell() {
               </div>
               {dept && <div className="muted small">{dept}</div>}
             </div>
+          </div>
+          <div className="native-sheet-tools">
+            <ThemeSwitcher />
+            <LanguageSwitcher />
           </div>
           <div className="native-stack">
             {moreLinks.map(([to, key, icon]) => (

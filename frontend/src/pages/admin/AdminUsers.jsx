@@ -53,7 +53,7 @@ export default function AdminUsers() {
   return (
     <div className="card">
       <div className="row between">
-        <h2 className="m0">{t('nav.users')}</h2>
+        {!isNativeApp() && <h2 className="m0">{t('nav.users')}</h2>}
         {!form && <button className="b b-primary" onClick={() => setForm(empty)}>+ {t('common.add')}</button>}
       </div>
       <Alert type={msg?.type}>{msg?.text}</Alert>

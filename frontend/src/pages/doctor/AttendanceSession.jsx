@@ -162,7 +162,7 @@ export default function AttendanceSession() {
     <>
       <div className="card">
         <div className="row between">
-          <h2 className="m0">{t('nav.attendance')} — {session.code} {pick(session.name_ar, session.name_en)}</h2>
+          <h2 className="m0">{native ? `${session.code} ${pick(session.name_ar, session.name_en)}` : `${t('nav.attendance')} — ${session.code} ${pick(session.name_ar, session.name_en)}`}</h2>
           <Link to={`/doctor/offerings/${session.offering_id}`}>← {t('doc.gradesStudents')}</Link>
         </div>
         {loadError && <LoadError error={loadError} onRetry={loadInfo} />}
