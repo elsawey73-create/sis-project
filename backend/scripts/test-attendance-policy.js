@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   QR_TTL_SECONDS,
+  QR_GRACE_SECONDS,
+  acceptedStoredToken,
   haversineMeters,
   evaluateLocation,
   currentQrAccepts,
@@ -10,23 +12,23 @@ const {
   decodePhoto,
 } = require('../src/domain/attendancePolicy');
 
-test('QR lifetime is 20 seconds', () => {
-  assert.equal(QR_TTL_SECONDS, 20);
+test('QR lifetime is 60 seconds and the previous code has a 60 second grace', () => {
+  assert.equal(QR_TTL_SECONDS, 60);
+  assert.equal(QR_GRACE_SECONDS, 60);
 });
 
-test('only the current unexpired QR token is accepted', () => {
+test('the current code and the immediately previous code are accepted until they expire', () => {
   const now = 1_000_000;
-  assert.equal(currentQrAccepts({
-    presentedToken: 'aaa', activeToken: 'aaa', expiresAtMs: now + 5000, nowMs: now,
-  }), true);
-  assert.equal(currentQrAccepts({
-    presentedToken: 'old', activeToken: 'aaa', expiresAtMs: now + 5000, nowMs: now,
-  }), false);
+  const stored = [
+    { token: 'current', expiresAtMs: now + 60_000 },
+    { token: 'previous', expiresAtMs: now + 20_000 },
+  ];
+  assert.equal(acceptedStoredToken({ presentedToken: 'current', stored, nowMs: now }), true);
+  assert.equal(acceptedStoredToken({ presentedToken: 'previous', stored, nowMs: now }), true);
+  assert.equal(acceptedStoredToken({ presentedToken: 'previous', stored, nowMs: now + 20_000 }), false);
+  assert.equal(acceptedStoredToken({ presentedToken: 'older', stored, nowMs: now }), false);
   assert.equal(currentQrAccepts({
     presentedToken: 'aaa', activeToken: 'aaa', expiresAtMs: now, nowMs: now,
-  }), false);
-  assert.equal(currentQrAccepts({
-    presentedToken: 'aaa', activeToken: null, expiresAtMs: now + 5000, nowMs: now,
   }), false);
 });
 
@@ -55,7 +57,7 @@ test('location allows a reading inside the radius plus reported accuracy', () =>
 test('a poor GPS fix is rejected instead of expanding the fence', () => {
   const poor = evaluateLocation({
     doctorLat: 30, doctorLng: 31, studentLat: 30.001, studentLng: 31,
-    studentAccuracy: 80, radiusM: 20, accuracyCapM: 40,
+    studentAccuracy: 200, radiusM: 20, accuracyCapM: 120,
   });
   assert.equal(poor.ok, false);
   assert.equal(poor.code, 'GPS_INACCURATE');
@@ -98,6 +100,6 @@ test('a face photo must be a reasonably sized JPEG', () => {
   assert.equal(ok.mime, 'image/jpeg');
   assert.equal(decodePhoto('').code, 'PHOTO_REQUIRED');
   assert.equal(decodePhoto(Buffer.from('hello world hello world hello world').toString('base64')).code, 'PHOTO_REQUIRED');
-  const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(400001, 2)]);
-  assert.equal(decodePhoto(huge.toString('base64')).code, 'PHOTO_REQUIRED');
+  const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(900001, 2)]);
+  assert.equal(decodePhoto(huge.toString('base64')).code, 'PHOTO_TOO_LARGE');
 });

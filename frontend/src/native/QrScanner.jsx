@@ -7,6 +7,8 @@ import { parseAttendanceQr } from './qr';
 import Icon from './icons';
 import FaceCapture from '../components/FaceCapture';
 import { submitAttendance } from '../utils/attendanceScan';
+import { isNativeApp } from './platform';
+import { cameraPermission } from './permissions';
 
 // In-app camera scanner. Posts to the same /attendance/scan route the website uses
 // when a student opens /attend?s=&t= from a QR.
@@ -51,6 +53,14 @@ function ScanAttempt({ onClose, onAgain }) {
 
     async function start() {
       try {
+        if (isNativeApp()) {
+          const permission = await cameraPermission();
+          if (permission === 'denied') {
+            setCameraError(t('native.scanNeedCamera'));
+            setPhase('error');
+            return;
+          }
+        }
         const { BrowserQRCodeReader } = await import('@zxing/browser');
         if (stopped) return;
         const reader = new BrowserQRCodeReader();
@@ -123,7 +133,12 @@ function ScanAttempt({ onClose, onAgain }) {
             <FaceCapture onCapture={(photo) => submit(parsed, photo)} />
           </>
         )}
-        {phase === 'submitting' && <Loading />}
+        {phase === 'submitting' && (
+          <>
+            <p className="muted">{t('att.saving')}</p>
+            <Loading />
+          </>
+        )}
         {notice && phase === 'scan' && <Alert type="warn">{notice}</Alert>}
         {phase === 'error' && <Alert type="error">{cameraError}</Alert>}
         {phase === 'done' && result?.status === 'error' && <Alert type="error">{result.text}</Alert>}

@@ -85,7 +85,7 @@ export default function AttendanceSession() {
     return undefined;
   }, [open, loadQr]);
 
-  // Rotate the code every 20 seconds. Refresh slightly early so a new code is
+  // Rotate the code every 60 seconds. Refresh slightly early so a new code is
   // on screen as the previous one is invalidated.
   const refreshDelay = qr?.deadline ? Math.max(0, qr.deadline - now - 1500) : null;
   useEffect(() => {
@@ -187,7 +187,7 @@ export default function AttendanceSession() {
                 <>
                   <p className="muted small qr-timer-label">{t('att.qrRemaining')}</p>
                   <p className="qr-timer">{formatRemaining(remaining)}</p>
-                  <div className="qr-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (remaining / 20) * 100)}%` }} /></div>
+                  <div className="qr-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, (remaining / (qr.expiresIn || 60)) * 100)}%` }} /></div>
                 </>
               )}
               {tokenError && <LoadError error={tokenError} onRetry={showCode ? refreshQr : loadQr} />}

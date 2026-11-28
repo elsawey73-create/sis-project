@@ -2,7 +2,7 @@ const db = require('../config/db');
 
 const DEFAULTS = {
   attendance_radius_m: 20,
-  attendance_accuracy_cap_m: 40,
+  attendance_accuracy_cap_m: 120,
   absence_limit_pct: 25,
 };
 

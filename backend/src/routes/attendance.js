@@ -7,8 +7,8 @@ const { HttpError } = require('../utils/errors');
 const { occupying } = require('../domain/enrollment');
 const {
   QR_TTL_SECONDS,
+  QR_GRACE_SECONDS,
   evaluateLocation,
-  currentQrAccepts,
   deviceDecision,
   absenceStanding,
   decodePhoto,
@@ -109,7 +109,7 @@ function buildQrToken(session, classId) {
   return jwt.sign(
     { sid: Number(session.id), cid: Number(classId), ts, rnd },
     session.qr_secret,
-    { expiresIn: QR_TTL_SECONDS, jwtid: rnd }
+    { expiresIn: QR_TTL_SECONDS + QR_GRACE_SECONDS, jwtid: rnd }
   );
 }
 
@@ -151,10 +151,21 @@ async function insertQr(session, doctorId) {
   return selectQr('session_id = ? AND qr_token = ?', [session.id, qrToken]);
 }
 
+// Drop every code except the newest one. That newest code stays valid for a grace
+// window so a student who already scanned it can finish the photo and GPS fix.
 async function expireActive(sessionId) {
-  await db.query(
-    'UPDATE qr_attendance_sessions SET expires_at = NOW() WHERE session_id = ? AND expires_at > NOW()',
+  const [[latest]] = await db.query(
+    'SELECT id FROM qr_attendance_sessions WHERE session_id = ? AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
     [sessionId]
+  );
+  if (!latest) return;
+  await db.query(
+    'UPDATE qr_attendance_sessions SET expires_at = NOW() WHERE session_id = ? AND expires_at > NOW() AND id <> ?',
+    [sessionId, latest.id]
+  );
+  await db.query(
+    'UPDATE qr_attendance_sessions SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND) WHERE id = ?',
+    [QR_GRACE_SECONDS, latest.id]
   );
 }
 
@@ -188,7 +199,7 @@ router.post('/sessions', instructor, async (req, res) => {
   res.status(201).json({ id: opened.id });
 });
 
-// Current stored token. A new one is issued only after the previous 20 seconds end.
+// Current stored token. A new one is issued only after the previous 60 seconds end.
 router.get('/sessions/:id/token', instructor, async (req, res) => {
   const s = requireOpen(await ownSession(req));
   let row = await selectQr('session_id = ? AND expires_at > NOW()', [s.id]);
@@ -392,25 +403,21 @@ router.post('/scan', student, async (req, res) => {
   }
 
   try {
-    const payload = jwt.verify(token, s.qr_secret);
+    const payload = jwt.verify(token, s.qr_secret, { clockTolerance: 15 });
     if (Number(payload.sid) !== Number(s.id)) throw new Error('mismatch');
   } catch {
     throw new HttpError(400, 'QR_EXPIRED');
   }
 
-  const [[active]] = await db.query(
-    `SELECT qr_token, UNIX_TIMESTAMP(expires_at) * 1000 AS expires_ms
-     FROM qr_attendance_sessions
+  // MySQL clock decides expiry. The current code and the one it just replaced
+  // (still inside the grace window) are both in this list. Older codes are not.
+  const [liveTokens] = await db.query(
+    `SELECT qr_token FROM qr_attendance_sessions
      WHERE session_id = ? AND expires_at > NOW()
-     ORDER BY id DESC LIMIT 1`,
+     ORDER BY id DESC LIMIT 2`,
     [s.id]
   );
-  if (!currentQrAccepts({
-    presentedToken: token,
-    activeToken: active ? active.qr_token : null,
-    expiresAtMs: active ? Number(active.expires_ms) : 0,
-    nowMs: Date.now(),
-  })) throw new HttpError(400, 'QR_EXPIRED');
+  if (!liveTokens.some((row) => row.qr_token === token)) throw new HttpError(400, 'QR_EXPIRED');
 
   const [[enr]] = await db.query(
     `SELECT id FROM enrollments WHERE student_id = ? AND offering_id = ? AND ${occupying('status')}`,

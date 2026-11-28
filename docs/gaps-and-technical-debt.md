@@ -33,7 +33,7 @@ The evidence is the source cited on the feature pages. Remaining risk is concent
 - Cumulative GPA keeps the latest published attempt of each course. The earlier attempt stays on that term's GPA and is marked `replaced` on the transcript. [Grades and transcript](grades-and-transcript.md).
 - `ALREADY_PASSED` blocks any later registration of a `completed` course. `failed` does not.
 - Absence is "no attendance row". Excused and late count as attended. The warning is `absent_pct > 25` on closed sessions only.
-- New sessions insert `token_ttl_seconds = 30` and `late_after_minutes = 15`. The instructor page still refreshes the QR every 20 seconds. A photographed code works until that JWT expires.
+- New sessions insert `token_ttl_seconds = 60` and `late_after_minutes = 15`. The instructor page refreshes the displayed QR every 60 seconds. The previous code stays acceptable for 60 seconds. The JWT is signed for 120 seconds.
 - Scan and manual marks both allow `enrolled`, `completed`, and `failed`. Dropped rows cannot be marked.
 - `meeting_id` is stored and never sent by the client.
 - There is no public signup route. Accounts are created by an admin or by seed.

@@ -1,15 +1,20 @@
 // Pure attendance rules. Routes call these so the checks can be tested without MySQL.
-// QR codes rotate every 20 seconds. Only the token the server currently stores is valid.
+// The code on screen rotates every 60 seconds. The JWT lives longer than that so the
+// student can finish the face photo and GPS fix. The database, not the JWT alone,
+// decides which codes are still acceptable: the current one, and the immediately
+// previous one for QR_GRACE_SECONDS after it was replaced.
 // A scan is inside the room when the measured distance, plus the phone's reported
 // accuracy, still falls inside the configured radius. A very large accuracy reading
-// is rejected instead of widening the fence without limit.
+// is rejected instead of widening the fence without limit. Indoor phones often
+// report 50–100 m, so the default cap is 120 m rather than 40 m.
 
-const QR_TTL_SECONDS = 20;
+const QR_TTL_SECONDS = 60;
+const QR_GRACE_SECONDS = 60;
 const DEFAULT_RADIUS_M = 20;
-const DEFAULT_ACCURACY_CAP_M = 40;
+const DEFAULT_ACCURACY_CAP_M = 120;
 const DEFAULT_ABSENCE_LIMIT_PCT = 25;
 const APPROACHING_RATIO = 0.8;
-const PHOTO_MAX_BYTES = 400000;
+const PHOTO_MAX_BYTES = 900000;
 const PHOTO_MIN_BYTES = 32;
 
 function round1(n) {
@@ -59,14 +64,22 @@ function evaluateLocation({
   };
 }
 
-// The presented token must be the one active row, and that row must still be in the future.
-function currentQrAccepts({ presentedToken, activeToken, expiresAtMs, nowMs }) {
-  if (!presentedToken || !activeToken) return false;
-  if (presentedToken !== activeToken) return false;
-  const exp = Number(expiresAtMs);
+// The presented token must be one of the stored rows that has not expired yet.
+// That set is the current code plus, during the grace window, the code it replaced.
+function acceptedStoredToken({ presentedToken, stored, nowMs }) {
+  if (!presentedToken || !Array.isArray(stored)) return false;
   const now = Number(nowMs);
-  if (!Number.isFinite(exp) || !Number.isFinite(now) || exp <= now) return false;
-  return true;
+  if (!Number.isFinite(now)) return false;
+  return stored.some((row) => row && row.token === presentedToken && Number(row.expiresAtMs) > now);
+}
+
+// Kept for callers that still check a single active row.
+function currentQrAccepts({ presentedToken, activeToken, expiresAtMs, nowMs }) {
+  return acceptedStoredToken({
+    presentedToken,
+    stored: [{ token: activeToken, expiresAtMs }],
+    nowMs,
+  });
 }
 
 // One device records one student per session. The same device may be used again next session.
@@ -107,13 +120,15 @@ function decodePhoto(input) {
   } catch {
     return { ok: false, code: 'PHOTO_REQUIRED' };
   }
-  if (buf.length < PHOTO_MIN_BYTES || buf.length > PHOTO_MAX_BYTES) return { ok: false, code: 'PHOTO_REQUIRED' };
+  if (buf.length > PHOTO_MAX_BYTES) return { ok: false, code: 'PHOTO_TOO_LARGE' };
+  if (buf.length < PHOTO_MIN_BYTES) return { ok: false, code: 'PHOTO_REQUIRED' };
   if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return { ok: false, code: 'PHOTO_REQUIRED' };
   return { ok: true, buffer: buf, mime: 'image/jpeg' };
 }
 
 module.exports = {
   QR_TTL_SECONDS,
+  QR_GRACE_SECONDS,
   DEFAULT_RADIUS_M,
   DEFAULT_ACCURACY_CAP_M,
   DEFAULT_ABSENCE_LIMIT_PCT,
@@ -122,6 +137,7 @@ module.exports = {
   haversineMeters,
   evaluateLocation,
   currentQrAccepts,
+  acceptedStoredToken,
   deviceDecision,
   absenceStanding,
   decodePhoto,
