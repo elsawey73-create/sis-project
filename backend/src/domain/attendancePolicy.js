@@ -18,6 +18,7 @@ const QR_TTL_SECONDS = 60;
 const QR_GRACE_SECONDS = 60;
 const DEFAULT_RADIUS_M = 60;
 const DEFAULT_ACCURACY_CAP_M = 200;
+const DEFAULT_BLE_RSSI_MIN = -80;
 const DEFAULT_ABSENCE_LIMIT_PCT = 25;
 const APPROACHING_RATIO = 0.8;
 const PHOTO_MAX_BYTES = 900000;
@@ -151,6 +152,29 @@ function absenceStanding({ attended, totalSessions, limitPct }) {
   };
 }
 
+// A beacon token is 8 hex characters and rotates with the QR code. RSSI is
+// negative; a stronger signal is a number closer to zero. rssi >= rssiMin passes.
+// A weak signal is not a forgery, so the caller can fall back to GPS. An unknown
+// or expired token is rejected because a static beacon app must not pass.
+function evaluateBeacon({ presentedToken, stored, rssi, rssiMin, nowMs }) {
+  const token = typeof presentedToken === 'string' ? presentedToken.trim().toLowerCase() : '';
+  if (!/^[0-9a-f]{8}$/.test(token)) return { ok: false, code: 'BEACON_INVALID', rssi: null };
+  const rows = Array.isArray(stored) ? stored : [];
+  const match = rows.find((row) => row && String(row.token || '').toLowerCase() === token);
+  if (!match) return { ok: false, code: 'BEACON_INVALID', rssi: null };
+  const now = Number(nowMs);
+  if (!Number.isFinite(now) || !(Number(match.expiresAtMs) > now)) {
+    return { ok: false, code: 'BEACON_EXPIRED', rssi: null };
+  }
+  const level = Number(rssi);
+  const min = Number(rssiMin);
+  if (!Number.isFinite(level) || level > 0 || level < -120) {
+    return { ok: false, code: 'BEACON_INVALID', rssi: null };
+  }
+  if (!Number.isFinite(min) || level < min) return { ok: false, code: 'BEACON_WEAK', rssi: level };
+  return { ok: true, code: null, rssi: level };
+}
+
 function decodePhoto(input) {
   if (input == null || input === '') {
     return { ok: false, code: 'PHOTO_REQUIRED' };
@@ -175,11 +199,13 @@ module.exports = {
   QR_GRACE_SECONDS,
   DEFAULT_RADIUS_M,
   DEFAULT_ACCURACY_CAP_M,
+  DEFAULT_BLE_RSSI_MIN,
   DEFAULT_ABSENCE_LIMIT_PCT,
   APPROACHING_RATIO,
   PHOTO_MAX_BYTES,
   haversineMeters,
   evaluateLocation,
+  evaluateBeacon,
   currentQrAccepts,
   acceptedStoredToken,
   deviceDecision,

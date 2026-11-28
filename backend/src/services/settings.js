@@ -4,6 +4,7 @@ const DEFAULTS = {
   attendance_radius_m: 60,
   attendance_accuracy_cap_m: 200,
   attendance_indoor_default: 0,
+  attendance_ble_rssi_min: -80,
   absence_limit_pct: 25,
 };
 
@@ -15,6 +16,7 @@ function clampSetting(key, value) {
   if (key === 'attendance_radius_m') return Math.round(Math.min(500, Math.max(5, n)));
   if (key === 'attendance_accuracy_cap_m') return Math.round(Math.min(500, Math.max(20, n)));
   if (key === 'attendance_indoor_default') return n >= 0.5 ? 1 : 0;
+  if (key === 'attendance_ble_rssi_min') return Math.round(Math.min(-40, Math.max(-100, n)));
   return Math.round(Math.min(100, Math.max(1, n)));
 }
 
@@ -35,10 +37,12 @@ async function attendanceLimits() {
   const radiusEnv = envNumber('ATTENDANCE_RADIUS_M', 'attendance_radius_m');
   const capEnv = envNumber('ATTENDANCE_ACCURACY_CAP_M', 'attendance_accuracy_cap_m');
   const indoorEnv = envNumber('ATTENDANCE_INDOOR_MODE', 'attendance_indoor_default');
+  const rssiEnv = envNumber('ATTENDANCE_BLE_RSSI_MIN', 'attendance_ble_rssi_min');
   return {
     radiusM: radiusEnv == null ? await getNumber('attendance_radius_m') : radiusEnv,
     accuracyCapM: capEnv == null ? await getNumber('attendance_accuracy_cap_m') : capEnv,
     indoorDefault: (indoorEnv == null ? await getNumber('attendance_indoor_default') : indoorEnv) >= 1,
+    bleRssiMin: rssiEnv == null ? await getNumber('attendance_ble_rssi_min') : rssiEnv,
     absenceLimitPct: await getNumber('absence_limit_pct'),
   };
 }

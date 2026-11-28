@@ -190,6 +190,7 @@ async function call(base, method, apiPath, token, body) {
     assert(created.expired === false, 'new code is not expired');
     assert(created.expires_in <= QR_TTL_SECONDS && created.expires_in >= QR_TTL_SECONDS - 5, `expires_in is about 60 seconds (${created.expires_in})`);
     assert(created.qr_token.length <= 512, `qr_token fits the column (${created.qr_token.length})`);
+    assert(/^[a-f0-9]{8}$/.test(created.beacon_token), 'QR response includes a rotating beacon token');
 
     const payload = jwt.decode(created.qr_token);
     assert(payload.exp - payload.iat === QR_JWT_SECONDS, 'JWT stays valid through the grace window');
@@ -331,6 +332,45 @@ async function call(base, method, apiPath, token, body) {
     const indoorInfo = await call(base, 'GET', `/attendance/sessions/${second.data.session_id}`, doctor);
     assert(Number(indoorInfo.data.session.indoor_mode) === 1, 'the session reports indoor mode');
 
+    await call(base, 'PUT', `/attendance/sessions/${second.data.session_id}/indoor`, doctor, { indoor_mode: false });
+    const freshBeacon = await call(base, 'POST', `/attendance/sessions/${second.data.session_id}/qr/refresh`, doctor);
+    assert(freshBeacon.status === 201 && /^[a-f0-9]{8}$/.test(freshBeacon.data.beacon_token), 'refresh rotates the beacon token');
+    async function enrollScanner(prefix) {
+      const userId = await insertUser(`${prefix}${stamp}`, 'student');
+      await db.query(
+        'INSERT INTO students (user_id, student_code, department_id, level, admission_year) VALUES (?,?,?,?,?)',
+        [userId, `${prefix}${stamp}`, ids.dept, 1, 2026]
+      );
+      await db.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [userId, ids.off2]);
+      ids[prefix] = userId;
+      return signAccessToken({ id: userId, role: 'student', token_version: 0 });
+    }
+    const bleToken = await enrollScanner('ble');
+    const bleScan = await call(base, 'POST', '/attendance/scan', bleToken, scanBody(second.data.session_id, freshBeacon.data.qr_token, {
+      beacon_token: freshBeacon.data.beacon_token, beacon_rssi: -70, device_id: 'ble-device',
+    }));
+    assert(bleScan.status === 200 && bleScan.data.verify_method === 'ble' && bleScan.data.beacon_rssi === -70, `a strong beacon records Bluetooth attendance (${bleScan.data && bleScan.data.error})`);
+    const weakToken = await enrollScanner('weak');
+    const weakScan = await call(base, 'POST', '/attendance/scan', weakToken, scanBody(second.data.session_id, freshBeacon.data.qr_token, {
+      beacon_token: freshBeacon.data.beacon_token, beacon_rssi: -90, latitude: 30, longitude: 31, accuracy: 8, device_id: 'weak-device',
+    }));
+    assert(weakScan.status === 200 && weakScan.data.verify_method === 'gps', `a weak beacon falls back to GPS (${weakScan.data && JSON.stringify(weakScan.data)})`);
+    const spoofToken = await enrollScanner('spoof');
+    const spoofScan = await call(base, 'POST', '/attendance/scan', spoofToken, scanBody(second.data.session_id, freshBeacon.data.qr_token, {
+      beacon_token: 'ffffffff', beacon_rssi: -40, latitude: 30, longitude: 31, accuracy: 8, device_id: 'spoof-device',
+    }));
+    assert(spoofScan.status === 400 && spoofScan.data.error === 'BEACON_INVALID', 'a beacon from another session is rejected');
+    await db.query(
+      `INSERT INTO qr_attendance_sessions (session_id, class_id, doctor_id, qr_token, beacon_token, expires_at)
+       VALUES (?,?,?,?,?, DATE_SUB(NOW(), INTERVAL 5 SECOND))`,
+      [second.data.session_id, ids.off2, ids.doctor, `expired-${stamp}-${Date.now()}`, 'aabbccdd']
+    );
+    const staleToken = await enrollScanner('stale');
+    const staleScan = await call(base, 'POST', '/attendance/scan', staleToken, scanBody(second.data.session_id, freshBeacon.data.qr_token, {
+      beacon_token: 'aabbccdd', beacon_rssi: -40, latitude: 30, longitude: 31, accuracy: 8, device_id: 'stale-device',
+    }));
+    assert(staleScan.status === 400 && staleScan.data.error === 'BEACON_EXPIRED', 'an expired beacon is rejected');
+
     console.log('QR attendance tests passed');
   } finally {
     const offeringIds = [ids.off1, ids.off2].filter(Boolean);
@@ -341,7 +381,7 @@ async function call(base, method, apiPath, token, body) {
     }
     if (ids.course) await db.query('DELETE FROM courses WHERE id = ?', [ids.course]);
     if (ids.semester) await db.query('DELETE FROM semesters WHERE id = ?', [ids.semester]);
-    const userIds = [ids.doctor, ids.other, ids.student, ids.outsider, ids.secondStudent, ids.laptopStudent, ids.indoorStudent].filter(Boolean);
+    const userIds = [ids.doctor, ids.other, ids.student, ids.outsider, ids.secondStudent, ids.laptopStudent, ids.indoorStudent, ids.ble, ids.weak, ids.spoof, ids.stale].filter(Boolean);
     if (userIds.length) {
       await db.query(`DELETE FROM notifications WHERE user_id IN (${userIds.map(() => '?').join(',')})`, userIds);
       await db.query(`DELETE FROM notification_dedup WHERE user_id IN (${userIds.map(() => '?').join(',')})`, userIds).catch(() => {});

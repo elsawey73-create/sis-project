@@ -5,6 +5,8 @@ import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
 import { Alert, LoadError, Loading, Stat, Tag } from '../../components/ui';
 import { useFeedback } from '../../context/FeedbackContext';
+import BleStatus, { BleCoverage } from '../../native/BleStatus';
+import { advertiseSession, stopBeacon } from '../../native/beaconScan';
 import { isNativeApp } from '../../native/platform';
 import { errorText } from '../../utils/format';
 import { downloadFile } from '../../utils/download';
@@ -47,6 +49,7 @@ export default function AttendanceSession() {
     setNow(issuedAt);
     setQr({
       token: expired ? null : data.qr_token,
+      beaconToken: expired ? null : data.beacon_token,
       expired,
       expiresIn,
       deadline: issuedAt + expiresIn * 1000,
@@ -81,6 +84,15 @@ export default function AttendanceSession() {
   }, []);
 
   const open = info?.session.status === 'open';
+
+  useEffect(() => {
+    if (!open || !qr?.beaconToken || !info?.session.id) return undefined;
+    let alive = true;
+    advertiseSession({ sessionId: info.session.id, token: qr.beaconToken }).then(() => {
+      if (!alive) stopBeacon();
+    });
+    return () => { alive = false; stopBeacon(); };
+  }, [open, qr?.beaconToken, info?.session.id]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -164,6 +176,7 @@ export default function AttendanceSession() {
   async function close() {
     try {
       await api.post(`/attendance/sessions/${id}/close`);
+      stopBeacon();
       setQr(null);
       setTokenError(null);
       loadInfo();
@@ -217,6 +230,8 @@ export default function AttendanceSession() {
           </div>
         )}
         <p className="muted small">{t('att.indoorHint')}</p>
+        <BleStatus />
+        <BleCoverage students={students} />
         {loadError && <LoadError error={loadError} onRetry={loadInfo} />}
         <Alert>{error}</Alert>
       </div>
@@ -269,7 +284,7 @@ export default function AttendanceSession() {
                   <div className="muted small"><bdi>{s.student_code}</bdi></div>
                   {s.method === 'manual' && <div className="muted small">{t('att.manualBy')} {pick(s.marked_by_ar, s.marked_by_en)}</div>}
                   {s.distance_m != null && <div className="muted small">{t('att.distance')}: {s.distance_m} m{s.accuracy_m == null ? '' : ` · ${t('att.studentAccuracy')}: ${s.accuracy_m} m`}</div>}
-                  {Number(session.indoor_mode) === 1 && s.status && <Tag kind="info">{t('att.indoor')}</Tag>}
+                  {s.verify_method && <Tag kind={s.verify_method === 'ble' ? 'ok' : 'info'}>{t('att.verify.' + s.verify_method)}{s.beacon_rssi == null ? '' : ` ${s.beacon_rssi} dBm`}</Tag>}
                 </div>
                 <select className={`status-select status-${s.status || 'absent'}`} value={s.status || 'absent'} onChange={(e) => mark(s.student_id, e.target.value)} aria-label={t('att.attended')}>
                   {['present', 'late', 'excused', 'absent'].map((v) => <option key={v} value={v}>{t('att.s.' + v)}</option>)}

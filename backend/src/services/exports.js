@@ -45,13 +45,15 @@ function markLabel(status, sessionOpen) {
 async function sessionReportXlsx(session, students) {
   return workbookBuffer((workbook) => {
     addSheet(workbook, 'Session', [
-      'Student code', 'Name (AR)', 'Name (EN)', 'Status', 'Method', 'Marked by', 'Distance m', 'Student accuracy m', 'Indoor mode', 'Scanned at',
+      'Student code', 'Name (AR)', 'Name (EN)', 'Status', 'Method', 'Verified by', 'RSSI dBm', 'Marked by', 'Distance m', 'Student accuracy m', 'Indoor mode', 'Scanned at',
     ], students.map((s) => [
       s.student_code,
       s.full_name_ar,
       s.full_name_en,
       markLabel(s.status, session.status === 'open'),
       s.method || '',
+      s.verify_method || '',
+      s.beacon_rssi ?? '',
       s.marked_by_en || s.marked_by_ar || '',
       s.distance_m == null ? '' : Number(s.distance_m),
       s.accuracy_m == null ? '' : Number(s.accuracy_m),
@@ -80,9 +82,10 @@ async function sessionReportPdf(session, students) {
     students.forEach((s) => {
       const status = markLabel(s.status, session.status === 'open');
       const distance = s.distance_m == null ? '' : ` · ${s.distance_m} m`;
+      const verified = s.verify_method ? ` · ${s.verify_method}${s.beacon_rssi == null ? '' : ` ${s.beacon_rssi} dBm`}` : '';
       const indoor = Number(session.indoor_mode) === 1 ? ' · indoor' : '';
       const manual = s.method === 'manual' ? ` · manual ${s.marked_by_en || s.marked_by_ar || ''}` : '';
-      writeLine(doc, `${s.student_code}  ${s.full_name_en || s.full_name_ar}  ${status}${manual}${distance}${indoor}`);
+      writeLine(doc, `${s.student_code}  ${s.full_name_en || s.full_name_ar}  ${status}${manual}${verified}${distance}${indoor}`);
     });
   });
 }
@@ -95,7 +98,7 @@ async function courseReportXlsx(offering, summary, sessions) {
       s.student_code, s.full_name_ar, s.full_name_en, s.attended, s.total_sessions, s.absent, s.absent_pct,
     ]));
     addSheet(workbook, 'Sessions', [
-      'Date', 'Session', 'Student code', 'Name', 'Status', 'Method', 'Indoor mode',
+      'Date', 'Session', 'Student code', 'Name', 'Status', 'Method', 'Verified by', 'RSSI dBm', 'Indoor mode',
     ], sessions);
   });
 }
@@ -119,9 +122,10 @@ async function studentExportXlsx({ grades, attendance, schedule }) {
       g.semester_en || g.semester_ar, g.code, g.name_en || g.name_ar, g.credit_hours, g.total, g.letter, g.points, g.replaced ? 'no' : 'yes',
     ]));
     addSheet(workbook, 'Attendance', [
-      'Semester', 'Code', 'Course', 'Date', 'Status', 'Method', 'Distance m', 'Indoor mode',
+      'Semester', 'Code', 'Course', 'Date', 'Status', 'Method', 'Verified by', 'RSSI dBm', 'Distance m', 'Indoor mode',
     ], attendance.map((a) => [
-      a.semester_en || a.semester_ar, a.code, a.name_en || a.name_ar, a.session_date, a.status || (a.session_status === 'closed' ? 'absent' : 'unrecorded'), a.method || '', a.distance_m ?? '',
+      a.semester_en || a.semester_ar, a.code, a.name_en || a.name_ar, a.session_date, a.status || (a.session_status === 'closed' ? 'absent' : 'unrecorded'), a.method || '',
+      a.verify_method || '', a.beacon_rssi ?? '', a.distance_m ?? '',
       Number(a.indoor_mode) === 1 ? 'yes' : '',
     ]));
     addSheet(workbook, 'Schedule', [

@@ -8,6 +8,8 @@ const {
   acceptedStoredToken,
   haversineMeters,
   evaluateLocation,
+  evaluateBeacon,
+  DEFAULT_BLE_RSSI_MIN,
   currentQrAccepts,
   deviceDecision,
   absenceStanding,
@@ -135,6 +137,33 @@ test('indoor mode records a far fix and does not reject it', () => {
   });
   assert.equal(missing.ok, true);
   assert.equal(missing.distanceM, null);
+});
+
+test('a live beacon with a strong RSSI is accepted, and a weak one is not', () => {
+  assert.equal(DEFAULT_BLE_RSSI_MIN, -80);
+  assert.equal(clampSetting('attendance_ble_rssi_min', -80), -80);
+  assert.equal(clampSetting('attendance_ble_rssi_min', -20), -40);
+  const now = 1_000_000;
+  const stored = [{ token: 'ab13cd4e', expiresAtMs: now + 60_000 }];
+  const strong = evaluateBeacon({
+    presentedToken: 'AB13CD4E', stored, rssi: -70, rssiMin: -80, nowMs: now,
+  });
+  assert.equal(strong.ok, true);
+  assert.equal(strong.rssi, -70);
+  const weak = evaluateBeacon({
+    presentedToken: 'ab13cd4e', stored, rssi: -90, rssiMin: -80, nowMs: now,
+  });
+  assert.equal(weak.ok, false);
+  assert.equal(weak.code, 'BEACON_WEAK');
+  assert.equal(weak.rssi, -90);
+  const wrong = evaluateBeacon({
+    presentedToken: 'ffffffff', stored, rssi: -50, rssiMin: -80, nowMs: now,
+  });
+  assert.equal(wrong.code, 'BEACON_INVALID');
+  const expired = evaluateBeacon({
+    presentedToken: 'ab13cd4e', stored, rssi: -50, rssiMin: -80, nowMs: now + 60_000,
+  });
+  assert.equal(expired.code, 'BEACON_EXPIRED');
 });
 
 test('a scan without coordinates is rejected when the session has a fence', () => {
