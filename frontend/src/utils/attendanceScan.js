@@ -1,3 +1,4 @@
+import { listenForBeacon } from '../native/beaconScan';
 import api from '../api/axios';
 import { getDeviceIdentity } from './deviceId';
 import { readPosition } from './geo';
@@ -9,6 +10,12 @@ export async function submitAttendance({ sessionId, token, photo }) {
   const identity = await getDeviceIdentity();
   let place = {};
   let locationError = null;
+  let beacon = null;
+  try {
+    beacon = await listenForBeacon(sessionId);
+  } catch {
+    beacon = null;
+  }
   try {
     place = await readPosition();
   } catch (error) {
@@ -24,6 +31,8 @@ export async function submitAttendance({ sessionId, token, photo }) {
       latitude: place.latitude,
       longitude: place.longitude,
       accuracy: place.accuracy,
+      beacon_token: beacon?.token,
+      beacon_rssi: beacon?.rssi,
     });
   } catch (error) {
     const code = error.response?.data?.error;

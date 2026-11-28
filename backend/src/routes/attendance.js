@@ -9,6 +9,7 @@ const {
   QR_TTL_SECONDS,
   QR_GRACE_SECONDS,
   evaluateLocation,
+  evaluateBeacon,
   deviceDecision,
   absenceStanding,
   decodePhoto,
@@ -153,6 +154,7 @@ function publicQr(row) {
     class_id: row.class_id,
     doctor_id: row.doctor_id,
     qr_token: expired ? null : row.qr_token,
+    beacon_token: expired ? null : row.beacon_token,
     expires_at: row.expires_at,
     created_at: row.created_at,
     expires_in: expiresIn,
@@ -162,7 +164,7 @@ function publicQr(row) {
 
 async function selectQr(whereSql, params) {
   const [[row]] = await db.query(
-    `SELECT session_id, class_id, doctor_id, qr_token, expires_at, created_at,
+    `SELECT session_id, class_id, doctor_id, qr_token, beacon_token, expires_at, created_at,
             TIMESTAMPDIFF(SECOND, NOW(), expires_at) AS expires_in
      FROM qr_attendance_sessions
      WHERE ${whereSql}
@@ -175,10 +177,11 @@ async function selectQr(whereSql, params) {
 async function insertQr(session, doctorId) {
   const classId = session.offering_id;
   const qrToken = buildQrToken(session, classId);
+  const beacon = crypto.randomBytes(4).toString('hex');
   await db.query(
-    `INSERT INTO qr_attendance_sessions (session_id, class_id, doctor_id, qr_token, expires_at)
-     VALUES (?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND))`,
-    [session.id, classId, doctorId, qrToken, QR_TTL_SECONDS]
+    `INSERT INTO qr_attendance_sessions (session_id, class_id, doctor_id, qr_token, beacon_token, expires_at)
+     VALUES (?,?,?,?,?, DATE_ADD(NOW(), INTERVAL ? SECOND))`,
+    [session.id, classId, doctorId, qrToken, beacon, QR_TTL_SECONDS]
   );
   return selectQr('session_id = ? AND qr_token = ?', [session.id, qrToken]);
 }
@@ -204,7 +207,7 @@ async function expireActive(sessionId) {
 async function loadRoster(session) {
   const [students] = await db.query(
     `SELECT u.id AS student_id, st.student_code, u.full_name_ar, u.full_name_en,
-            ar.status, ar.method, ar.scanned_at, ar.distance_m, ar.accuracy_m,
+            ar.status, ar.method, ar.verify_method, ar.beacon_rssi, ar.scanned_at, ar.distance_m, ar.accuracy_m,
             (ar.photo IS NOT NULL) AS has_photo, ar.marked_by,
             mb.full_name_ar AS marked_by_ar, mb.full_name_en AS marked_by_en
      FROM enrollments e
@@ -392,7 +395,7 @@ router.get('/offerings/:id/report', instructor, async (req, res) => {
   );
   const summary = students.map((row) => ({ ...row, ...absenceStanding({ attended: row.attended, totalSessions: row.total_sessions, limitPct: limit }) }));
   const [detail] = await db.query(
-    `SELECT s.id, s.session_date, s.status AS session_status, s.indoor_mode, st.student_code, u.full_name_en, ar.status, ar.method
+    `SELECT s.id, s.session_date, s.status AS session_status, s.indoor_mode, st.student_code, u.full_name_en, ar.status, ar.method, ar.verify_method, ar.beacon_rssi
      FROM attendance_sessions s
      JOIN enrollments e ON e.offering_id = s.offering_id AND ${occupying('e.status')}
      JOIN users u ON u.id = e.student_id
@@ -404,7 +407,7 @@ router.get('/offerings/:id/report', instructor, async (req, res) => {
   );
   const flat = detail.map((row) => [
     row.session_date, row.id, row.student_code, row.full_name_en, row.status || (row.session_status === 'closed' ? 'absent' : 'unrecorded'), row.method || '',
-    Number(row.indoor_mode) === 1 ? 'yes' : '',
+    row.verify_method || '', row.beacon_rssi ?? '', Number(row.indoor_mode) === 1 ? 'yes' : '',
   ]);
   const format = req.query.format === 'pdf' ? 'pdf' : 'xlsx';
   const body = format === 'pdf'
@@ -486,8 +489,39 @@ router.post('/scan', student, async (req, res) => {
   let studentAccuracy = null;
   let studentLat = null;
   let studentLng = null;
+  let verifyMethod = null;
+  let beaconRssi = null;
+  const limits = await attendanceLimits();
+  const presentedBeacon = String(req.body.beacon_token || '').trim();
+  let bleOk = false;
+  if (presentedBeacon) {
+    const [[clock]] = await db.query('SELECT UNIX_TIMESTAMP(NOW(3)) * 1000 AS now_ms');
+    const [beaconRows] = await db.query(
+      `SELECT beacon_token AS token, UNIX_TIMESTAMP(expires_at) * 1000 AS expiresAtMs
+       FROM qr_attendance_sessions
+       WHERE session_id = ? AND beacon_token IS NOT NULL
+       ORDER BY id DESC LIMIT 5`,
+      [s.id]
+    );
+    const beacon = evaluateBeacon({
+      presentedToken: presentedBeacon,
+      stored: beaconRows,
+      rssi: req.body.beacon_rssi,
+      rssiMin: limits.bleRssiMin,
+      nowMs: Number(clock.now_ms),
+    });
+    if (beacon.code === 'BEACON_INVALID' || beacon.code === 'BEACON_EXPIRED') {
+      throw new HttpError(400, beacon.code);
+    }
+    if (beacon.ok) {
+      bleOk = true;
+      verifyMethod = 'ble';
+      beaconRssi = beacon.rssi;
+    } else if (beacon.code === 'BEACON_WEAK') {
+      beaconRssi = beacon.rssi;
+    }
+  }
   if (s.latitude != null && s.longitude != null) {
-    const limits = await attendanceLimits();
     const point = optionalPoint(req.body);
     const verdict = evaluateLocation({
       doctorLat: Number(s.latitude),
@@ -500,13 +534,14 @@ router.post('/scan', student, async (req, res) => {
       accuracyCapM: limits.accuracyCapM,
       indoorMode: Number(s.indoor_mode) === 1,
     });
-    if (!verdict.ok) throw new HttpError(400, verdict.code, locationDetails(verdict));
+    if (!bleOk && !verdict.ok) throw new HttpError(400, verdict.code, locationDetails(verdict));
     distance = verdict.distanceM;
     if (point) {
       studentAccuracy = point.accuracy;
       studentLat = point.latitude;
       studentLng = point.longitude;
     }
+    if (!bleOk) verifyMethod = Number(s.indoor_mode) === 1 ? 'indoor' : 'gps';
   }
 
   const [[used]] = await db.query(
@@ -522,9 +557,9 @@ router.post('/scan', student, async (req, res) => {
   try {
     await db.query(
       `INSERT INTO attendance_records
-        (session_id, student_id, status, method, photo, photo_mime, latitude, longitude, accuracy_m, distance_m, device_id, device_signals)
-       VALUES (?,?,?, 'qr', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [s.id, req.user.id, status, photo.buffer, photo.mime, studentLat, studentLng, studentAccuracy, distance, deviceId, signals]
+        (session_id, student_id, status, method, photo, photo_mime, latitude, longitude, accuracy_m, distance_m, device_id, device_signals, verify_method, beacon_rssi)
+       VALUES (?,?,?, 'qr', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [s.id, req.user.id, status, photo.buffer, photo.mime, studentLat, studentLng, studentAccuracy, distance, deviceId, signals, verifyMethod, beaconRssi]
     );
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') {
@@ -534,7 +569,13 @@ router.post('/scan', student, async (req, res) => {
     throw e;
   }
   await audit(req.user.id, 'attendance.scan', 'attendance_record', `${s.id}:${req.user.id}`, status);
-  res.json({ status, course: { code: s.code, name_ar: s.name_ar, name_en: s.name_en }, distance_m: distance });
+  res.json({
+    status,
+    course: { code: s.code, name_ar: s.name_ar, name_en: s.name_en },
+    distance_m: distance,
+    verify_method: verifyMethod,
+    beacon_rssi: beaconRssi,
+  });
 });
 
 async function studentRows(userId, semesterId) {
@@ -583,7 +624,8 @@ router.get('/me/history', student, async (req, res) => {
   const [rows] = await db.query(
     `SELECT s.id AS session_id, s.session_date, s.status AS session_status, o.id AS offering_id,
             c.code, c.name_ar, c.name_en, sm.id AS semester_id, sm.name_ar AS semester_ar, sm.name_en AS semester_en,
-            ar.status, ar.method, ar.distance_m, ar.accuracy_m, ar.scanned_at, s.indoor_mode, s.accuracy_m AS doctor_accuracy_m
+            ar.status, ar.method, ar.verify_method, ar.beacon_rssi, ar.distance_m, ar.accuracy_m, ar.scanned_at,
+            s.indoor_mode, s.accuracy_m AS doctor_accuracy_m
      FROM enrollments e
      JOIN course_offerings o ON o.id = e.offering_id
      JOIN courses c ON c.id = o.course_id

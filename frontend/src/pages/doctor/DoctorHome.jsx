@@ -9,6 +9,7 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
 import { DoctorHomeNative } from '../../native/views';
 import { errorText, hhmm } from '../../utils/format';
+import BleStatus from '../../native/BleStatus';
 import { startLecture } from '../../utils/lecture';
 
 export default function DoctorHome() {
@@ -87,6 +88,7 @@ export default function DoctorHome() {
       <>
         {autoCloseField}
         {indoorField}
+        <BleStatus />
         <DoctorHomeNative
           user={user}
           data={data}
@@ -136,6 +138,7 @@ export default function DoctorHome() {
         <div>
           <h3 className="m0">{t('att.startLecture')}</h3>
           <p className="muted small m0">{t('att.startLectureHint')}</p>
+          <BleStatus />
         </div>
         <div className="row">{autoCloseField}{indoorField}</div>
       </div>

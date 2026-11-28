@@ -97,7 +97,8 @@ function HistoryList({ rows, loading }) {
                 <td className="card-title" data-label={t('att.date')}>{String(row.session_date).slice(0, 10)}</td>
                 <td data-label={t('col.course')}>
                   <strong>{row.code}</strong> {pick(row.name_ar, row.name_en)}
-                  {Number(row.indoor_mode) === 1 && <> <Tag kind="info">{t('att.indoor')}</Tag></>}
+                  {row.verify_method && <> <Tag kind={row.verify_method === 'ble' ? 'ok' : 'info'}>{t('att.verify.' + row.verify_method)}</Tag></>}
+                  {!row.verify_method && Number(row.indoor_mode) === 1 && <> <Tag kind="info">{t('att.indoor')}</Tag></>}
                 </td>
                 <td data-label={t('att.attended')}><Tag kind={status === 'absent' ? 'err' : status === 'pending' ? 'muted' : 'ok'}>{t('att.s.' + status)}</Tag></td>
                 <td data-label={t('att.distance')}>{row.distance_m == null ? '—' : `${row.distance_m} m`}</td>
