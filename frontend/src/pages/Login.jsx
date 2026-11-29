@@ -45,7 +45,6 @@ export default function Login() {
 
         <div className="login-head">
           <Brand large />
-          <p className="muted">{t('app.tagline')}</p>
         </div>
 
         <h2 className="login-title">{t('login.title')}</h2>
@@ -57,7 +56,6 @@ export default function Login() {
           autoComplete="username"
           value={loginId}
           onChange={(e) => setLoginId(e.target.value)}
-          placeholder={t('login.idPlaceholder')}
           required
         />
 
