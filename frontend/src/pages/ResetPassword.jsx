@@ -57,7 +57,6 @@ export default function ResetPassword() {
 
         <div className="login-head">
           <Brand large />
-          <p className="muted">{t('app.tagline')}</p>
         </div>
 
         <h2 className="login-title">{t('reset.setTitle')}</h2>
