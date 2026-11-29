@@ -38,7 +38,6 @@ export default function ForgotPassword() {
 
         <div className="login-head">
           <Brand large />
-          <p className="muted">{t('app.tagline')}</p>
         </div>
 
         <h2 className="login-title">{t('reset.requestTitle')}</h2>
@@ -52,7 +51,6 @@ export default function ForgotPassword() {
           autoComplete="username"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
-          placeholder={t('reset.identifierPlaceholder')}
           required
         />
 
