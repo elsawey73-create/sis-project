@@ -59,18 +59,18 @@ html.native-app .native-top-title {
   text-overflow: ellipsis;
 }
 
-html.native-app .native-top-actions {
+html.native-app .native-sheet-tools {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
 }
 
-html.native-app .native-topbar .btn-lang {
-  padding: 6px 8px;
-  font-size: 12px;
-  background: color-mix(in srgb, var(--color-on-primary) 12%, transparent);
-  color: var(--color-on-primary);
+html.native-app .native-sheet-tools .btn-lang {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  min-height: 44px;
 }
 
 html.native-app .native-back {

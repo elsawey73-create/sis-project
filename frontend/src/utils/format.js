@@ -12,8 +12,16 @@ export function errorText(err, t) {
   else if (det?.course) msg += ` (${det.course})`;
   else if (code === 'CREDIT_LIMIT') msg += ` (${det.current}/${det.max})`;
   else if (code === 'INVALID_GRADE') msg += ` (${det.field} ≤ ${det.max})`;
-  else if ((code === 'TOO_FAR' || code === 'GPS_INACCURATE') && det?.distance_m != null) {
-    msg += ` (${det.distance_m} m${det.radius_m != null ? ` / ${det.radius_m} m` : ''})`;
+  else if ((code === 'TOO_FAR' || code === 'GPS_INACCURATE') && det) {
+    const studentAcc = det.student_accuracy_m ?? det.accuracy_m;
+    const parts = [
+      det.distance_m == null ? null : `${t('error.detailDistance')}: ${det.distance_m} m`,
+      det.allowed_m == null ? null : `${t('error.detailAllowed')}: ${det.allowed_m} m`,
+      studentAcc == null ? null : `${t('error.detailStudentAccuracy')}: ${studentAcc} m`,
+      det.doctor_accuracy_m == null ? null : `${t('error.detailDoctorAccuracy')}: ${det.doctor_accuracy_m} m`,
+      code === 'GPS_INACCURATE' && det.cap_m != null ? `${t('error.detailCap')}: ${det.cap_m} m` : null,
+    ].filter(Boolean);
+    if (parts.length) msg += ` (${parts.join(' / ')})`;
   }
   return msg;
 }

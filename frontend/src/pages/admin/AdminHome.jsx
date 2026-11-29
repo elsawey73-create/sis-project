@@ -21,6 +21,8 @@ export default function AdminHome() {
   const values = form || {
     attendance_radius_m: settings.data?.attendance_radius_m ?? '',
     attendance_accuracy_cap_m: settings.data?.attendance_accuracy_cap_m ?? '',
+    attendance_indoor_default: settings.data?.attendance_indoor_default ?? 0,
+    attendance_ble_rssi_min: settings.data?.attendance_ble_rssi_min ?? '',
     absence_limit_pct: settings.data?.absence_limit_pct ?? '',
   };
   const marks = Number(data.attendance_marks) || 0;
@@ -67,6 +69,8 @@ export default function AdminHome() {
           <label className="field"><span>{t('admin.radius')}</span><input value={values.attendance_radius_m} onChange={(e) => setForm({ ...values, attendance_radius_m: e.target.value })} /></label>
           <label className="field"><span>{t('admin.accuracy')}</span><input value={values.attendance_accuracy_cap_m} onChange={(e) => setForm({ ...values, attendance_accuracy_cap_m: e.target.value })} /></label>
           <label className="field"><span>{t('admin.absenceLimit')}</span><input value={values.absence_limit_pct} onChange={(e) => setForm({ ...values, absence_limit_pct: e.target.value })} /></label>
+          <label className="field"><span>{t('admin.indoor')}</span><input type="checkbox" checked={Number(values.attendance_indoor_default) === 1} onChange={(e) => setForm({ ...values, attendance_indoor_default: e.target.checked ? 1 : 0 })} /></label>
+          <label className="field"><span>{t('admin.bleRssi')}</span><input value={values.attendance_ble_rssi_min} onChange={(e) => setForm({ ...values, attendance_ble_rssi_min: e.target.value })} /></label>
           <button className="b b-primary" type="submit">{t('common.save')}</button>
         </form>
         <p className="muted small">{t('admin.backupHint')}</p>

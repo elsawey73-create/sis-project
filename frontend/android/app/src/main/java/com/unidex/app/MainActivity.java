@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(BleBeaconPlugin.class);
         // Draw behind the status and gesture bars. The web shell pads itself
         // with the safe-area values Capacitor injects.
         EdgeToEdge.enable(

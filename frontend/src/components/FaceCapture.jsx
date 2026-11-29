@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { isNativeApp } from '../native/platform';
+import { cameraPermission } from '../native/permissions';
 
-const MAX_EDGE = 960;
+const MAX_EDGE = 720;
 
-function snapJpeg(video) {
+function snapJpeg(video, quality) {
   const width = video.videoWidth || 640;
   const height = video.videoHeight || 480;
   const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
@@ -13,8 +14,27 @@ function snapJpeg(video) {
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const url = canvas.toDataURL('image/jpeg', 0.72);
-  return url.split(',')[1] || '';
+  const url = canvas.toDataURL('image/jpeg', quality);
+  const body = url.split(',')[1] || '';
+  if (body.length > 700000 && quality > 0.45) return snapJpeg(video, 0.45);
+  return body;
+}
+
+async function captureFromUserMedia() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } },
+  });
+  const video = document.createElement('video');
+  video.srcObject = stream;
+  video.muted = true;
+  video.playsInline = true;
+  await video.play();
+  await new Promise((resolve) => { setTimeout(resolve, 350); });
+  const jpeg = snapJpeg(video, 0.62);
+  stream.getTracks().forEach((track) => track.stop());
+  if (!jpeg) throw new Error('empty');
+  return jpeg;
 }
 
 // Front camera. Android opens the Capacitor camera. The website uses getUserMedia.
@@ -52,23 +72,31 @@ export default function FaceCapture({ onCapture }) {
     setError('');
     try {
       if (native) {
-        const { Camera, CameraResultType, CameraSource, CameraDirection } = await import('@capacitor/camera');
-        const photo = await Camera.getPhoto({
-          quality: 70,
-          width: MAX_EDGE,
-          resultType: CameraResultType.Base64,
-          source: CameraSource.Camera,
-          direction: CameraDirection.Front,
-          correctOrientation: true,
-          saveToGallery: false,
-        });
-        if (!photo.base64String) throw new Error('empty');
-        onCapture(photo.base64String);
-        return;
+        const permission = await cameraPermission();
+        if (permission === 'denied') throw new Error('denied');
+        try {
+          const { Camera, CameraResultType, CameraSource, CameraDirection } = await import('@capacitor/camera');
+          const photo = await Camera.getPhoto({
+            quality: 55,
+            width: MAX_EDGE,
+            resultType: CameraResultType.Base64,
+            source: CameraSource.Camera,
+            direction: CameraDirection.Front,
+            correctOrientation: true,
+            saveToGallery: false,
+          });
+          if (!photo.base64String) throw new Error('empty');
+          onCapture(photo.base64String);
+          return;
+        } catch (pluginError) {
+          if (permission === 'denied') throw pluginError;
+          onCapture(await captureFromUserMedia());
+          return;
+        }
       }
       const video = videoRef.current;
       if (!video || !video.videoWidth) throw new Error('empty');
-      const jpeg = snapJpeg(video);
+      const jpeg = snapJpeg(video, 0.62);
       if (!jpeg) throw new Error('empty');
       streamRef.current?.getTracks().forEach((track) => track.stop());
       onCapture(jpeg);

@@ -7,7 +7,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
 import { errorText } from '../utils/format';
-import Brand from '../components/Brand';
+import { startLecture } from '../utils/lecture';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import ThemeSwitcher from '../components/ThemeSwitcher';
 import { Alert } from '../components/ui';
@@ -126,16 +126,12 @@ export default function NativeShell() {
   return (
     <div className="native-shell">
       <header className="native-topbar">
-        {showBack ? (
+        {showBack && (
           <button type="button" className="native-back" onClick={() => navigate(-1)} aria-label={t('native.back')}>
             <Icon name="back" />
           </button>
-        ) : <Brand compact />}
+        )}
         <h1 className="native-top-title">{title}</h1>
-        <div className="native-top-actions">
-          <ThemeSwitcher />
-          <LanguageSwitcher />
-        </div>
       </header>
 
       <main className="native-stage">
@@ -187,6 +183,10 @@ export default function NativeShell() {
               </div>
               {dept && <div className="muted small">{dept}</div>}
             </div>
+          </div>
+          <div className="native-sheet-tools">
+            <ThemeSwitcher />
+            <LanguageSwitcher />
           </div>
           <div className="native-stack">
             {moreLinks.map(([to, key, icon]) => (
@@ -298,16 +298,26 @@ function SessionSheet({ onClose }) {
   const { t, pick } = useLanguage();
   const navigate = useNavigate();
   const offerings = useFetch('/instructor/offerings');
+  const limits = useFetch('/attendance/settings');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [indoorChoice, setIndoorChoice] = useState(null);
+  const [liveAccuracy, setLiveAccuracy] = useState(null);
+  const indoorOn = indoorChoice == null ? !!limits.data?.indoorDefault : indoorChoice;
 
   async function start(offering) {
     setBusy(true);
     setError('');
+    setLiveAccuracy(null);
     try {
-      const response = await api.post('/attendance/qr', { class_id: offering.id });
+      const sessionId = await startLecture({
+        classId: offering.id,
+        resume: !!offering.open_session_id,
+        indoorMode: indoorOn,
+        onSample: (place) => setLiveAccuracy(place.accuracy),
+      });
       onClose();
-      navigate(`/doctor/attendance/${response.data.session_id}`);
+      navigate(`/doctor/attendance/${sessionId}`);
     } catch (err) {
       setError(errorText(err, t));
       setBusy(false);
@@ -317,6 +327,12 @@ function SessionSheet({ onClose }) {
   return (
     <Sheet title={t('native.sessions')} onClose={onClose}>
       <Alert>{error}</Alert>
+      <label className="field">
+        <span>{t('att.indoor')}</span>
+        <input type="checkbox" checked={indoorOn} onChange={(e) => setIndoorChoice(e.target.checked)} />
+      </label>
+      <p className="muted small">{t('att.indoorHint')}</p>
+      {busy && <p className="muted small">{t('att.locating')}{liveAccuracy == null ? '' : ` ${liveAccuracy} m`}</p>}
       {offerings.loading && <p className="muted">{t('common.loading')}</p>}
       {offerings.error && <Alert>{errorText(offerings.error, t)}</Alert>}
       <div className="native-stack">

@@ -216,7 +216,7 @@ Status changes:
 | `token_ttl_seconds` | Passed to `jwt.sign` as `expiresIn`. New sessions insert `30`. Column default in `001_init.sql` is 30 |
 | `late_after_minutes` | Scan is `'late'` when minutes since `opened_at` is greater than this value. New sessions insert `15`. Column default is 15 |
 
-New sessions insert `opened_at = NOW()`, `status = 'open'`, `token_ttl_seconds = 30`, and `late_after_minutes = 15`. The QR component asks for a new token every 20 seconds. A photographed code stops working when that 30-second JWT expires.
+New sessions insert `opened_at = NOW()`, `status = 'open'`, `token_ttl_seconds = 60`, and `late_after_minutes = 15`. The QR component asks for a new token every 60 seconds. The JWT is signed for 120 seconds. The previous stored code stays acceptable for 60 seconds after it is replaced.
 
 At most one open session per offering is returned. If one exists, `POST /sessions` returns that id with HTTP 200. A new session is HTTP 201.
 

@@ -140,12 +140,13 @@ export function RegistrationNative({ q, setQ, dept, setDept, depts, offers, mine
     <Stack>
       <article className="native-card">
         <div className="native-card-top">
-          <h2 className="m0">{t('nav.registration')}</h2>
+          {mine.data?.semester
+            ? <p className="m0 muted">{pick(mine.data.semester.name_ar, mine.data.semester.name_en)}</p>
+            : <span />}
           {mine.data?.semester && (
             <Tag kind={open ? 'ok' : 'err'}>{open ? t('reg.open') : t('reg.closed')}</Tag>
           )}
         </div>
-        {mine.data?.semester && <p className="muted">{pick(mine.data.semester.name_ar, mine.data.semester.name_en)}</p>}
         <Alert type={msg?.type}>{msg?.text}</Alert>
       </article>
 
@@ -224,7 +225,7 @@ export function TranscriptNative({ data }) {
     <Stack>
       <article className="native-card">
         <div className="native-card-top no-print">
-          <h2 className="m0">{t('nav.transcript')}</h2>
+          <span />
           <button type="button" className="b b-primary" onClick={() => window.print()}>{t('transcript.print')}</button>
         </div>
         <div className="print-head">
@@ -415,8 +416,7 @@ export function AdminHomeNative({ data }) {
   return (
     <Stack>
       <section className="native-hero native-card">
-        <h2 className="m0">{t('nav.dashboard')}</h2>
-        <p className="muted">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
+        <p className="muted m0">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
       </section>
       <div className="native-metrics">
         <Metric label={t('role.student')} value={data.students} />

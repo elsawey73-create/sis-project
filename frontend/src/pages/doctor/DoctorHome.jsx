@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
@@ -10,7 +9,8 @@ import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
 import { DoctorHomeNative } from '../../native/views';
 import { errorText, hhmm } from '../../utils/format';
-import { readPosition } from '../../utils/geo';
+import BleStatus from '../../native/BleStatus';
+import { startLecture } from '../../utils/lecture';
 
 export default function DoctorHome() {
   const { user } = useAuth();
@@ -20,30 +20,26 @@ export default function DoctorHome() {
   const [actionError, setActionError] = useState('');
   const [starting, setStarting] = useState(false);
   const [autoClose, setAutoClose] = useState('');
+  const [indoorChoice, setIndoorChoice] = useState(null);
+  const [liveAccuracy, setLiveAccuracy] = useState(null);
   const { toast } = useFeedback();
   const stats = useFetch('/instructor/stats');
+  const limits = useFetch('/attendance/settings');
+  const indoorOn = indoorChoice == null ? !!limits.data?.indoorDefault : indoorChoice;
 
   async function startAttendance(o) {
     setStarting(true);
+    setLiveAccuracy(null);
     try {
-      let place = {};
-      try {
-        place = await readPosition();
-      } catch {
-        const text = t('error.LOCATION_REQUIRED');
-        setActionError(text);
-        toast({ type: 'error', message: text });
-        return;
-      }
       const minutes = Number(autoClose);
-      const r = await api.post('/attendance/qr', {
-        class_id: o.id,
-        latitude: place.latitude,
-        longitude: place.longitude,
-        accuracy: place.accuracy,
-        auto_close_minutes: Number.isFinite(minutes) && minutes >= 5 ? minutes : undefined,
+      const sessionId = await startLecture({
+        classId: o.id,
+        resume: !!o.open_session_id,
+        indoorMode: indoorOn,
+        autoCloseMinutes: Number.isFinite(minutes) && minutes >= 5 ? minutes : undefined,
+        onSample: (place) => setLiveAccuracy(place.accuracy),
       });
-      navigate(`/doctor/attendance/${r.data.session_id}`);
+      navigate(`/doctor/attendance/${sessionId}`);
     } catch (e) {
       const text = errorText(e, t);
       setActionError(text);
@@ -74,10 +70,25 @@ export default function DoctorHome() {
     </label>
   );
 
+  const indoorField = (
+    <label className="field">
+      <span>{t('att.indoor')}</span>
+      <input type="checkbox" checked={indoorOn} onChange={(e) => setIndoorChoice(e.target.checked)} />
+      <span className="muted small">{t('att.indoorHint')}</span>
+      {starting && (
+        <span className="muted small">
+          {t('att.locating')}{liveAccuracy == null ? '' : ` ${liveAccuracy} m`}
+        </span>
+      )}
+    </label>
+  );
+
   if (isNativeApp()) {
     return (
       <>
         {autoCloseField}
+        {indoorField}
+        <BleStatus />
         <DoctorHomeNative
           user={user}
           data={data}
@@ -127,8 +138,9 @@ export default function DoctorHome() {
         <div>
           <h3 className="m0">{t('att.startLecture')}</h3>
           <p className="muted small m0">{t('att.startLectureHint')}</p>
+          <BleStatus />
         </div>
-        {autoCloseField}
+        <div className="row">{autoCloseField}{indoorField}</div>
       </div>
 
       <div className="card gap-top">

@@ -6,7 +6,7 @@ These routes sit on top of the existing roles. A student only sees their own gra
 
 ## Attendance
 
-See [Attendance](attendance.md). Start Lecture is `POST /api/attendance/qr` with `class_id`, `latitude`, `longitude`, `accuracy`, and optional `auto_close_minutes`. The doctor screen refreshes the QR about every 20 seconds.
+See [Attendance](attendance.md). Start Lecture is `POST /api/attendance/qr` with `class_id`, `latitude`, `longitude`, `accuracy`, and optional `auto_close_minutes`. The doctor screen refreshes the QR about every 60 seconds. The previous code stays scannable for 60 seconds after that refresh.
 
 ## Notifications
 
@@ -48,7 +48,7 @@ The `.ics` file is a normal calendar download. Android opens it from the browser
 
 `GET /api/admin/activity` is the latest rows from `activity_log` (who, action, entity, when). Mutations that write it include user create and password reset, enrollment, grade publish, attendance open/close/scan/manual, announcements, exams, settings, and backup download.
 
-`GET /api/admin/settings` and `PUT /api/admin/settings` change `attendance_radius_m` (5–500), `attendance_accuracy_cap_m` (5–200), and `absence_limit_pct` (1–100).
+`GET /api/admin/settings` and `PUT /api/admin/settings` change `attendance_radius_m` (5–500, default 60), `attendance_accuracy_cap_m` (20–500, default 200), `attendance_indoor_default` (0 or 1), `attendance_ble_rssi_min` (-100 to -40, default -80), and `absence_limit_pct` (1–100).
 
 `GET /api/admin/backup` returns JSON, `Cache-Control: no-store`, admin only. It omits password hashes, QR secrets, reset tokens, evaluation rows, and face photos.
 

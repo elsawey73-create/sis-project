@@ -7,12 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "build:android": "vite build && npx cap sync android",
+    "icons": "node scripts/render-icons.mjs",
     "lint": "oxlint",
-    "test": "node --test src/native/qr.test.js src/utils/schedule.test.js src/utils/academic.test.js src/utils/inactivity.test.js scripts/test-refresh.mjs",
+    "test": "node --test src/native/qr.test.js src/native/beacon.test.js src/utils/schedule.test.js src/utils/academic.test.js src/utils/inactivity.test.js scripts/test-refresh.mjs",
     "test:refresh": "node --test scripts/test-refresh.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor-community/bluetooth-le": "^8.4.0",
     "@capacitor/camera": "^8.2.7",
     "@capacitor/core": "^8.6.2",
     "@capacitor/device": "^8.0.3",
@@ -31,6 +33,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "oxlint": "^1.90.0",
+    "sharp": "^0.35.6",
     "vite": "^8.3.6"
   }
 }

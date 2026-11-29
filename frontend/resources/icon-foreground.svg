@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- White U inside the adaptive-icon safe zone. The outer 18 units may be cropped. -->
+  <path fill="#FFFFFF" transform="translate(6 4.5) scale(1.5)" d="M16 12H26V36A6 6 0 0 0 38 36V12H48V38A16 16 0 0 1 16 38Z"/>
+</svg>
