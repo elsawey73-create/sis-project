@@ -14,6 +14,7 @@ import { Alert } from '../components/ui';
 import Icon from './icons';
 import QrScanner from './QrScanner';
 import { isDetailPath, screenTitleKey } from './platform';
+import ChatWidget from '../components/ChatWidget';
 
 const TABS = {
   student: [
@@ -38,6 +39,7 @@ const TABS = {
 
 const MORE = {
   student: [
+    ['/student/predictions', 'nav.predictions', 'grades'],
     ['/student/registration', 'nav.registration', 'book'],
     ['/student/transcript', 'nav.transcript', 'doc'],
     ['/catalog', 'nav.catalog', 'catalog'],
@@ -204,6 +206,7 @@ export default function NativeShell() {
 
       {sessions && <SessionSheet onClose={() => setSessions(false)} />}
       {scanning && <QrScanner onClose={() => setScanning(false)} />}
+      <ChatWidget />
     </div>
   );
 }

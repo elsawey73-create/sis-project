@@ -58,6 +58,8 @@ app.use('/api/enrollments', require('./routes/enrollments'));
 app.use('/api/instructor', require('./routes/instructor'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/attendance', require('./routes/attendance'));
+app.use('/api/predictions', require('./routes/predictions'));
+app.use('/api/chat', require('./routes/chat'));
 app.use('/api/search', require('./routes/search'));
 app.use('/api/calendar', require('./routes/calendar'));
 const { messages, notifications } = require('./routes/messages');

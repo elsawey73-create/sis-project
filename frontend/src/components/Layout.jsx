@@ -10,11 +10,13 @@ import Brand from './Brand';
 import LanguageSwitcher from './LanguageSwitcher';
 import ThemeSwitcher from './ThemeSwitcher';
 import QuickSearch from './QuickSearch';
+import ChatWidget from './ChatWidget';
 
 const links = {
   student: [
     ['/student', 'nav.home', true], ['/student/registration', 'nav.registration'], ['/student/schedule', 'nav.schedule'],
     ['/student/grades', 'nav.grades'], ['/student/transcript', 'nav.transcript'], ['/student/attendance', 'nav.attendance'],
+    ['/student/predictions', 'nav.predictions'],
     ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar'],
   ],
   instructor: [['/doctor', 'nav.myCourses', true], ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar']],
@@ -215,6 +217,7 @@ function WebLayout() {
           <Outlet />
         </div>
       </main>
+      <ChatWidget />
     </div>
   );
 }

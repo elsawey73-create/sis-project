@@ -20,6 +20,7 @@ import Schedule from './pages/student/Schedule';
 import Grades from './pages/student/Grades';
 import Transcript from './pages/student/Transcript';
 import Attendance from './pages/student/Attendance';
+import Predictions from './pages/student/Predictions';
 import Attend from './pages/student/Attend';
 import DoctorHome from './pages/doctor/DoctorHome';
 import OfferingRoster from './pages/doctor/OfferingRoster';
@@ -81,6 +82,7 @@ export default function App() {
                 <Route path="/student/grades" element={<Grades />} />
                 <Route path="/student/transcript" element={<Transcript />} />
                 <Route path="/student/attendance" element={<Attendance />} />
+                <Route path="/student/predictions" element={<Predictions />} />
                 <Route path="/attend" element={<Attend />} />
               </Route>
             </Route>

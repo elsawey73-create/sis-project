@@ -86,7 +86,8 @@ export default function StudentOverview({ native, name, studentCode, department,
       )}
 
       <div className={native ? 'native-actions' : 'home-actions'}>
-        <Link className="b b-primary" to="/student/profile">{t('profile.edit')}</Link>
+        <Link className="b b-primary" to="/student/predictions">{t('nav.predictions')}</Link>
+        <Link className="b b-ghost" to="/student/profile">{t('profile.edit')}</Link>
         <Link className="b b-ghost" to="/student/password">{t('password.change')}</Link>
       </div>
     </div>

@@ -1006,7 +1006,7 @@ textarea,
     --color-focus: #1E40AF;
   }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .no-print, .modal-root, .toast-viewport, .drawer-root, .nav-toggle { display: none !important; }
+  .no-print, .modal-root, .toast-viewport, .drawer-root, .nav-toggle, .chat-dock { display: none !important; }
   body { background: var(--color-surface); color: var(--color-text); }
   .card { box-shadow: none; padding: 0; border-color: transparent; }
   .container { max-width: 100%; margin: 0; padding: 0; }
@@ -1017,3 +1017,21 @@ textarea,
   .table tbody tr:nth-child(even), .table tbody tr:hover { background: transparent; }
   .stat::before { display: none; }
 }
+
+.chat-dock {
+  position: fixed;
+  z-index: 30;
+  inset-inline-end: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+}
+.chat-panel { width: 100%; max-height: min(70dvh, 520px); display: flex; flex-direction: column; gap: 8px; }
+.chat-log { overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.chat-bubble { margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--color-bg); white-space: pre-wrap; }
+.chat-bubble.is-user { background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface)); }
+.chat-panel form { align-items: center; }
+.chat-panel input { flex: 1; }

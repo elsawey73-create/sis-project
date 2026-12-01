@@ -15,6 +15,7 @@ const TITLES = [
   ['/student/grades', 'nav.grades'],
   ['/student/transcript', 'nav.transcript'],
   ['/student/attendance', 'nav.attendance'],
+  ['/student/predictions', 'nav.predictions'],
   ['/attend', 'nav.scan'],
   ['/student/profile', 'profile.edit'],
   ['/student/password', 'password.change'],

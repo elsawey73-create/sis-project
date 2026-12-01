@@ -17,6 +17,22 @@ This folder describes the code that is in the repository today. It does not desc
 - Messages between a student and the instructors of that student's courses, plus in-app notifications.
 - Admin screens for departments, courses, semesters, offerings, users, and dashboard counts.
 
+## Predictions and the student chatbot
+
+Predictions are computed when requested. The rules live in `backend/src/services/predictor` and return an expected letter, a confidence, a pass/fail risk, and a graduation estimate from 174 required hours. A later model can replace `ruleBased.js` without changing the routes.
+
+The chatbot is `POST /api/chat` for the signed-in student only. It reads that student's schedule, grades, attendance, and predictions. Set `LLM_API_KEY` (and optionally `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`) to call an OpenAI-compatible API. With no key, a local rule answerer is used. `CHAT_DAILY_LIMIT` defaults to 30 messages per student per day.
+
+Local check, from `backend/`:
+
+```
+npm run db:init
+npm run seed
+npm run dev
+```
+
+From `frontend/`: `npm run dev`. Sign in as `20260001` / `Student@123` to see course predictions (that account is enrolled now) or `20250001` / `Student@123` for graduation progress and the chat button. A doctor (`D1001` / `Doctor@123`) sees at-risk students on a course roster. The chat works with no `LLM_API_KEY`.
+
 ## How it is put together
 
 ```

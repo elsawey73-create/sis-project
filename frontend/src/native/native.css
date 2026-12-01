@@ -720,6 +720,8 @@ html.native-app table.table td {
   to { opacity: 1; }
 }
 
+html.native-app .chat-dock { bottom: calc(88px + var(--safe-bottom)); }
+
 @keyframes native-pop {
   from { opacity: 0; transform: translateY(8px) scale(0.92); }
   to { opacity: 1; transform: none; }
