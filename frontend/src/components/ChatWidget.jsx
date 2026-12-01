@@ -13,6 +13,7 @@ export default function ChatWidget() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -27,18 +28,19 @@ export default function ChatWidget() {
 
   if (!user || user.role !== 'student') return null;
 
-  async function send(event) {
-    event.preventDefault();
-    const message = text.trim();
-    if (!message || busy) return;
+  async function send(message) {
+    const value = String(message || '').trim();
+    if (!value || busy) return;
     setBusy(true);
     setError('');
     setText('');
-    setMessages((current) => [...current, { role: 'user', content: message }]);
+    setSuggestions([]);
+    setMessages((current) => [...current, { role: 'user', content: value }]);
     try {
-      const response = await api.post('/chat', { message });
+      const response = await api.post('/chat', { message: value });
       setMessages((current) => [...current, { role: 'assistant', content: response.data.reply }]);
       setRemaining(response.data.remaining);
+      setSuggestions(response.data.suggestions || []);
     } catch (err) {
       setError(errorText(err, t));
     } finally {
@@ -62,7 +64,14 @@ export default function ChatWidget() {
             ))}
           </div>
           {error && <p className="error">{error}</p>}
-          <form className="row" onSubmit={send}>
+          {(suggestions.length > 0 || messages.length === 0) && (
+            <div className="chat-chips">
+              {(suggestions.length ? suggestions : [t('chat.suggest.schedule'), t('chat.suggest.grades'), t('chat.suggest.absence'), t('chat.suggest.graduation')]).map((item) => (
+                <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
+              ))}
+            </div>
+          )}
+          <form className="row" onSubmit={(event) => { event.preventDefault(); send(text); }}>
             <input value={text} onChange={(event) => setText(event.target.value)} placeholder={t('chat.placeholder')} aria-label={t('nav.chat')} />
             <button className="b b-primary" disabled={busy}>{t('chat.send')}</button>
           </form>

@@ -447,6 +447,10 @@ export const translations = {
     'chat.placeholder': 'اسأل عن جدولك أو درجاتك أو التخرج',
     'chat.send': 'إرسال',
     'chat.empty': 'اسأل عن جدولك، درجاتك، حضورك، أو التخرج.',
+    'chat.suggest.schedule': 'جدولي النهاردة؟',
+    'chat.suggest.grades': 'درجاتي ايه؟',
+    'chat.suggest.absence': 'فاضللي كام غياب؟',
+    'chat.suggest.graduation': 'فاضللي كام ساعة على التخرج؟',
     'chat.remaining': 'المتبقي اليوم',
   },
 
@@ -897,6 +901,10 @@ export const translations = {
     'chat.placeholder': 'Ask about your schedule, grades, or graduation',
     'chat.send': 'Send',
     'chat.empty': 'Ask about your schedule, grades, attendance, or graduation.',
+    'chat.suggest.schedule': "What's my schedule today?",
+    'chat.suggest.grades': 'What are my grades?',
+    'chat.suggest.absence': 'How many absences do I have left?',
+    'chat.suggest.graduation': 'How many hours until I graduate?',
     'chat.remaining': 'Left today',
   },
 };

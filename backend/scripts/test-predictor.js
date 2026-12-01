@@ -78,12 +78,12 @@ test('the rule chatbot answers only from the student context, in both languages'
     schedule: [{ code: 'CS102', day: 'Sun', start: '09:00:00', end: '11:00:00', room: 'A2' }],
     published: [{ code: 'CS101', letter: 'A', total: 95 }],
   };
-  const english = answerFromContext('what is my schedule?', context);
+  const english = answerFromContext('what is my schedule?', context).reply;
   assert.match(english, /CS102/);
   assert.match(english, /A2/);
-  const arabic = answerFromContext('كام ساعة فاضلة على التخرج؟', context);
+  const arabic = answerFromContext('كام ساعة فاضلة على التخرج؟', context).reply;
   assert.match(arabic, /174/);
-  const grades = answerFromContext('show my grades', context);
+  const grades = answerFromContext('show my grades', context).reply;
   assert.match(grades, /3\.32/);
   assert.match(grades, /CS101/);
   assert.doesNotMatch(english, /other student/i);

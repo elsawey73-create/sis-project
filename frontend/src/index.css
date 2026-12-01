@@ -1033,5 +1033,7 @@ textarea,
 .chat-log { overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
 .chat-bubble { margin: 0; padding: 8px 10px; border-radius: 12px; background: var(--color-bg); white-space: pre-wrap; }
 .chat-bubble.is-user { background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface)); }
+.chat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-chip { border: 1px solid var(--color-border); background: var(--color-bg); color: var(--color-text); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .chat-panel form { align-items: center; }
 .chat-panel input { flex: 1; }

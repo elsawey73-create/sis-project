@@ -1,66 +1,334 @@
+// Forgiving local answerer. Scores synonyms instead of requiring one exact phrase.
+// A later LLM still replaces this whole reply when LLM_API_KEY is set.
+
+const DAY_ORDER = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+const DAY_AR = {
+  Sat: 'السبت', Sun: 'الأحد', Mon: 'الاثنين', Tue: 'الثلاثاء',
+  Wed: 'الأربعاء', Thu: 'الخميس', Fri: 'الجمعة',
+};
+const DAY_WORDS = {
+  Sat: ['saturday', 'sat', 'السبت', 'سبت', 'sabt', 'el sabt'],
+  Sun: ['sunday', 'sun', 'الاحد', 'الأحد', 'حد', 'had', 'elahad'],
+  Mon: ['monday', 'mon', 'الاثنين', 'الاتنين', 'اثنين', 'اتنين', 'etnen', 'etnin', 'etneen'],
+  Tue: ['tuesday', 'tue', 'tues', 'الثلاثاء', 'ثلاثا', 'تلات', 'talat', 'talata'],
+  Wed: ['wednesday', 'wed', 'الاربعاء', 'الأربعاء', 'اربع', 'أربع', 'arba', 'arba3'],
+  Thu: ['thursday', 'thu', 'thur', 'الخميس', 'خميس', 'khamis', '5amis'],
+  Fri: ['friday', 'fri', 'الجمعة', 'جمعه', 'جمعه', 'gom3a', 'gomaa'],
+};
+
+const INTENTS = [
+  { id: 'greeting', words: ['hi', 'hello', 'hey', 'salam', 'salaam', 'ahlan', 'marhaba', 'السلام', 'مرحبا', 'اهلا', 'اهلا', 'ازيك', 'ازيك', 'عامل', 'صباح', 'مساء', 'hiya'] },
+  { id: 'thanks', words: ['thanks', 'thank', 'thx', 'ty', 'شكرا', 'متشكر', 'تسلم', 'shokran', 'shukran'] },
+  { id: 'help', words: ['help', 'مساعده', 'ساعدني', 'ازاي', 'ازاى', 'how', 'ezay', 'ezzay', 'explain'] },
+  { id: 'schedule_today', words: ['today', 'tonight', 'النهاردة', 'انهارده', 'النهارده', 'delwa2ty', 'ennaharda', 'elnaharda', 'naharda'] },
+  { id: 'schedule_tomorrow', words: ['tomorrow', 'بكره', 'بكرة', 'بكرا', 'bukra', 'bokra'] },
+  { id: 'schedule', words: ['schedule', 'timetable', 'class', 'lecture', 'جدول', 'جدولي', 'ميعاد', 'معاد', 'محاضره', 'حصة', 'gadwal', 'gadwaly', 'gdwal', 'elgadwal'] },
+  { id: 'courses', words: ['courses', 'course', 'subjects', 'مواد', 'موادي', 'مقررات', 'مسجل', 'enrolled', 'mawad', 'mwad'] },
+  { id: 'gpa', words: ['gpa', 'cgpa', 'معدل', 'معدلي', 'تراكمي', 'moaddal', 'mo3adal', 'mo3addal'] },
+  { id: 'grades', words: ['grade', 'grades', 'score', 'result', 'درجه', 'درجات', 'درجاتي', 'نتيجه', 'نتيجتي', 'daragat', 'daraga', 'daragaty', 'natiga'] },
+  { id: 'attendance', words: ['attendance', 'absent', 'absence', 'حضور', 'حضوري', 'غياب', 'غياباتي', 'غبت', 'ghiyab', 'ghyab', '7odor', '7adart', 'hadart', 'hodoor'] },
+  { id: 'predictions', words: ['predict', 'prediction', 'risk', 'fail', 'pass', 'توقع', 'توقعات', 'تنبؤ', 'خطر', 'هسقط', 'هرسب', 'هعدي', 'tawaqo', 'tawaq3', 'risk'] },
+  { id: 'graduation', words: ['gradu', 'graduate', 'graduation', 'تخرج', 'اتخرج', 'هتخرج', 'hatkhallas', 'hakhalas', 'takhrog', 'atkhrog', 'sa3at'] },
+];
+
+const SUGGESTIONS = {
+  ar: [
+    'جدولي النهاردة؟',
+    'درجاتي ايه؟',
+    'فاضللي كام غياب؟',
+    'فاضللي كام ساعة على التخرج؟',
+  ],
+  en: [
+    "What's my schedule today?",
+    'What are my grades?',
+    'How many absences do I have left?',
+    'How many hours until I graduate?',
+  ],
+};
+
 function isArabic(text) {
-  return /[\u0600-\u06FF]/.test(text);
+  return /[\u0600-\u06FF]/.test(String(text || ''));
 }
 
-function has(text, words) {
-  const value = text.toLowerCase();
-  return words.some((word) => value.includes(word));
+function normalizeText(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/[ىئ]/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/(.)\1{2,}/g, '$1')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function courseLine(course, arabic) {
-  const name = arabic ? course.name_ar : course.name_en;
-  return `${course.code} ${name}: ${course.letter} (${course.predictedTotal})`;
+function tokensOf(text) {
+  return normalizeText(text).split(' ').filter(Boolean).flatMap((token) => {
+    const stripped = token.replace(/^(ال|el|al)(?=\p{L}{3,})/u, '');
+    return stripped && stripped !== token ? [token, stripped] : [token];
+  });
 }
 
-function answerFromContext(message, context) {
-  const arabic = isArabic(message);
+function levenshtein(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const next = a[i - 1] === b[j - 1] ? prev : Math.min(prev, row[j - 1], row[j]) + 1;
+      prev = row[j];
+      row[j] = next;
+    }
+  }
+  return row[b.length];
+}
+
+function fuzzyHit(token, keyword) {
+  if (!token || !keyword || token.length < 3 || keyword.length < 4) return 0;
+  if (token === keyword) return 1;
+  if (Math.abs(token.length - keyword.length) > 2) return 0;
+  if (token.includes(keyword)) return 0.85;
+  const dist = levenshtein(token, keyword);
+  const limit = keyword.length <= 5 ? 1 : 2;
+  if (dist <= limit && dist / keyword.length <= 0.34) return 0.7;
+  return 0;
+}
+
+function scoreWords(text, tokens, words) {
+  let score = 0;
+  for (const word of words) {
+    const keyword = normalizeText(word);
+    if (!keyword) continue;
+    if (keyword.length < 4) {
+      if (tokens.includes(keyword)) score += 1.5;
+      continue;
+    }
+    if (text.includes(keyword)) {
+      score += 2;
+      continue;
+    }
+    let best = 0;
+    for (const token of tokens) best = Math.max(best, fuzzyHit(token, keyword));
+    score += best;
+  }
+  return score;
+}
+
+function detectIntent(message) {
+  const text = normalizeText(message);
+  const tokens = tokensOf(message);
+  const arabic = isArabic(message) || /[78]/.test(message) && /[a-z]/.test(text);
+  const language = isArabic(message) ? 'ar' : 'en';
+  const scores = {};
+  for (const intent of INTENTS) scores[intent.id] = scoreWords(text, tokens, intent.words);
+  let day = null;
+  let dayScore = 0;
+  for (const code of DAY_ORDER) {
+    const score = scoreWords(text, tokens, DAY_WORDS[code]);
+    if (score > dayScore) {
+      dayScore = score;
+      day = code;
+    }
+  }
+  if (dayScore > 0) scores.schedule_day = dayScore + 0.5;
+  if (scores.schedule_today > 0) scores.schedule = Math.max(0, scores.schedule - scores.schedule_today);
+  if (scores.schedule_tomorrow > 0) scores.schedule = Math.max(0, scores.schedule - scores.schedule_tomorrow);
+  if (scores.schedule_day > 0) scores.schedule = Math.max(0, scores.schedule - 1);
+  if (scores.gpa > 0 && scores.grades > 0 && scores.gpa >= scores.grades) scores.grades *= 0.6;
+  if (scores.predictions >= 2 && scores.grades > 0) scores.predictions = Math.max(scores.predictions, scores.grades + 0.2);
+  if (scores.attendance >= 1 && scores.graduation > 0) {
+    const specific = scoreWords(text, tokens, ['تخرج', 'اتخرج', 'هتخرج', 'graduate', 'graduation', 'hatkhallas', 'takhrog']);
+    if (specific < 1) scores.graduation = 0;
+  }
+
+  const ranked = Object.entries(scores).filter(([, score]) => score > 0).sort((a, b) => b[1] - a[1]);
+  if (!ranked.length || ranked[0][1] < 1) {
+    return { intent: 'unknown', day, language, arabic, score: 0, ambiguous: false, scores };
+  }
+  const [intent, score] = ranked[0];
+  const second = ranked[1];
+  const ambiguous = Boolean(second && second[1] >= 1.5 && score - second[1] <= 0.75);
+  return { intent, day, language, arabic, score, ambiguous, scores };
+}
+
+function suggestionsFor(language, extra = []) {
+  const base = SUGGESTIONS[language] || SUGGESTIONS.en;
+  return [...new Set([...extra, ...base])].slice(0, 4);
+}
+
+function courseName(course, arabic) {
+  return arabic ? (course.name_ar || course.name_en || '') : (course.name_en || course.name_ar || '');
+}
+
+function allCourses(context) {
+  const current = context.predictions?.courses || [];
+  const published = context.published || [];
+  return [...current, ...published];
+}
+
+function findCourse(message, context) {
+  const text = normalizeText(message);
+  const tokens = tokensOf(message);
+  let best = null;
+  let bestScore = 0;
+  for (const course of allCourses(context)) {
+    const labels = [course.code, course.name_ar, course.name_en].filter(Boolean);
+    for (const label of labels) {
+      const keyword = normalizeText(label);
+      if (!keyword) continue;
+      if (keyword.length >= 2 && text.includes(keyword)) return course;
+      for (const token of tokens) {
+        const hit = fuzzyHit(token, keyword);
+        if (hit > bestScore) {
+          bestScore = hit;
+          best = course;
+        }
+      }
+    }
+  }
+  return bestScore >= 0.7 ? best : null;
+}
+
+function jsDay(date) {
+  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
+}
+
+function formatMeeting(item, arabic) {
+  const day = arabic ? (DAY_AR[item.day] || item.day) : item.day;
+  return `${item.code} ${day} ${String(item.start).slice(0, 5)}-${String(item.end).slice(0, 5)} ${item.room || ''}`.trim();
+}
+
+function scheduleAnswer(items, arabic, day) {
+  const rows = day ? items.filter((item) => item.day === day) : items;
+  if (!items.length) return arabic ? 'لا يوجد جدول مسجل هذا الترم.' : 'You have no schedule recorded for this term.';
+  if (!rows.length) {
+    const label = arabic ? DAY_AR[day] : day;
+    return arabic ? `مفيش محاضرات يوم ${label}.` : `You have no classes on ${label}.`;
+  }
+  const title = day
+    ? (arabic ? `جدولك يوم ${DAY_AR[day]}:` : `Your schedule on ${day}:`)
+    : (arabic ? 'جدولك:' : 'Your schedule:');
+  return `${title}\n${rows.map((item) => formatMeeting(item, arabic)).join('\n')}`;
+}
+
+function attendanceLines(courses, arabic) {
+  return courses.map((course) => {
+    const att = course.attendance || {};
+    const total = Number(att.totalSessions) || 0;
+    const attended = Number(att.attended) || 0;
+    const absent = Math.max(0, total - attended);
+    const allowed = total ? Math.floor(total * (Number(att.limitPct) || 0) / 100) : null;
+    const left = allowed == null ? null : allowed - absent;
+    const remain = left == null
+      ? (arabic ? 'لسه مفيش حصص متقفلة' : 'no closed sessions yet')
+      : (arabic ? `فاضل ${left} غياب` : `${left} absences left`);
+    return `${course.code}: ${attended}/${total}, ${arabic ? 'غياب' : 'absent'} ${absent} (${att.absentPct || 0}% / ${att.limitPct || 0}%), ${remain}`;
+  });
+}
+
+function answerFromContext(message, context, now = new Date()) {
+  const detected = detectIntent(message);
+  const arabic = detected.language === 'ar';
   const courses = context.predictions?.courses || [];
   const graduation = context.predictions?.graduation;
   const schedule = context.schedule || [];
+  const named = findCourse(message, context);
+  let intent = detected.intent;
+  if (named && intent === 'unknown') intent = 'grades';
+  const suggestions = suggestionsFor(detected.language);
 
-  if (has(message, ['جدول', 'ميعاد', 'محاضرة', 'schedule', 'timetable', 'when is'])) {
-    if (!schedule.length) return arabic ? 'لا يوجد جدول مسجل هذا الترم.' : 'You have no schedule recorded for this term.';
-    const lines = schedule.map((item) => `${item.code} ${arabic ? item.day : item.day} ${String(item.start).slice(0, 5)}-${String(item.end).slice(0, 5)} ${item.room}`);
-    return (arabic ? 'جدولك:\n' : 'Your schedule:\n') + lines.join('\n');
+  function pack(reply, extra = []) {
+    return {
+      reply,
+      intent,
+      ambiguous: detected.ambiguous,
+      suggestions: detected.ambiguous || intent === 'unknown' || intent === 'greeting' || intent === 'help'
+        ? suggestionsFor(detected.language, extra)
+        : extra.slice(0, 3),
+    };
   }
-  if (has(message, ['تخرج', 'graduation', 'graduate', 'متبقي', 'ساعات'])) {
-    if (!graduation) return arabic ? 'لا تتوفر بيانات التخرج بعد.' : 'Graduation data is not available yet.';
-    return arabic
-      ? `أنجزت ${graduation.creditsEarned} من ${graduation.creditsRequired} ساعة. المتبقي ${graduation.remaining} ساعة، حوالي ${graduation.remainingTerms} فصول، والتخرج المتوقع ${graduation.expectedDate || '—'}.`
-      : `You have completed ${graduation.creditsEarned} of ${graduation.creditsRequired} hours. ${graduation.remaining} hours remain, about ${graduation.remainingTerms} terms, expected around ${graduation.expectedDate || '—'}.`;
+
+  if (intent === 'greeting') {
+    return pack(arabic ? 'اهلاً. اسألني عن جدولك أو درجاتك أو غيابك أو التخرج.' : 'Hi. Ask me about your schedule, grades, absences, or graduation.');
   }
-  if (has(message, ['توقع', 'تنبؤ', 'predict', 'risk', 'خطر', 'هسقط', 'هعدي'])) {
-    if (!courses.length) return arabic ? 'لا توجد مواد مسجلة للتنبؤ.' : 'You have no current courses to predict.';
-    const lines = courses.map((course) => {
-      const risk = arabic
-        ? { low: 'منخفض', medium: 'متوسط', high: 'مرتفع' }[course.risk]
-        : course.risk;
-      return `${courseLine(course, arabic)} — ${arabic ? 'الخطر' : 'risk'} ${risk}`;
-    });
-    return (arabic ? 'توقعات موادك:\n' : 'Predictions for your courses:\n') + lines.join('\n');
+  if (intent === 'thanks') {
+    return pack(arabic ? 'العفو. لو محتاج حاجة تانية اسأل.' : 'You are welcome. Ask if you need anything else.');
   }
-  if (has(message, ['حضور', 'غياب', 'attendance', 'absent'])) {
-    if (!courses.length) return arabic ? 'لا يوجد حضور مرتبط بمواد حالية.' : 'No attendance is recorded for current courses.';
-    const lines = courses.map((course) => `${course.code}: ${course.attendance.attended}/${course.attendance.totalSessions} (${arabic ? 'غياب' : 'absent'} ${course.attendance.absentPct}% / ${course.attendance.limitPct}%)`);
-    return (arabic ? 'حضورك:\n' : 'Your attendance:\n') + lines.join('\n');
+  if (intent === 'help') {
+    return pack(arabic
+      ? 'أقدر أجاوب عن جدولك النهاردة أو بكره، موادك، درجاتك، معدلك، غيابك، توقعاتك، وساعات التخرج.'
+      : 'I can answer about today or tomorrow\'s schedule, your courses, grades, GPA, absences, predictions, and graduation hours.');
   }
-  if (has(message, ['درجة', 'درجات', 'grade', 'grades', 'gpa', 'معدل'])) {
+  if (intent === 'schedule_today' || intent === 'schedule_tomorrow' || intent === 'schedule_day' || intent === 'schedule') {
+    const day = intent === 'schedule_today'
+      ? jsDay(now)
+      : intent === 'schedule_tomorrow'
+        ? jsDay(new Date(now.getTime() + 86400000))
+        : intent === 'schedule_day'
+          ? detected.day
+          : null;
+    return pack(scheduleAnswer(schedule, arabic, day));
+  }
+  if (intent === 'courses') {
+    const list = courses.length ? courses : (context.published || []);
+    if (!list.length) return pack(arabic ? 'لا توجد مواد مسجلة حالياً.' : 'You have no current courses.');
+    const lines = list.map((course) => `${course.code} ${courseName(course, arabic)}`.trim());
+    return pack((arabic ? 'موادك:\n' : 'Your courses:\n') + lines.join('\n'));
+  }
+  if (intent === 'gpa') {
     const cgpa = context.cgpa == null ? '—' : context.cgpa;
-    const published = (context.published || []).map((row) => `${row.code} ${row.letter || '—'} ${row.total ?? ''}`);
+    return pack(arabic ? `معدلك التراكمي ${cgpa}.` : `Your cumulative GPA is ${cgpa}.`);
+  }
+  if (intent === 'grades') {
+    if (named) {
+      const published = (context.published || []).find((row) => row.code === named.code);
+      if (published) {
+        return pack(arabic
+          ? `${named.code}: ${published.letter || '—'} (${published.total ?? '—'})`
+          : `${named.code}: ${published.letter || '—'} (${published.total ?? '—'})`);
+      }
+      if (named.letter) {
+        return pack(`${named.code} ${courseName(named, arabic)}: ${named.letter} (${named.predictedTotal})`);
+      }
+    }
+    const published = context.published || [];
+    const cgpa = context.cgpa == null ? '—' : context.cgpa;
     const head = arabic ? `معدلك التراكمي ${cgpa}.` : `Your cumulative GPA is ${cgpa}.`;
-    if (!published.length) return head;
-    return `${head}\n${published.join('\n')}`;
+    if (!published.length && !courses.length) return pack(head);
+    const lines = published.length
+      ? published.map((row) => `${row.code} ${row.letter || '—'} ${row.total ?? ''}`)
+      : courses.map((course) => `${course.code} ${course.letter} (${course.predictedTotal})`);
+    return pack(`${head}\n${lines.join('\n')}`);
   }
-  if (has(message, ['مساعدة', 'help', 'كيف', 'how do i', 'ازاي', 'إزاي'])) {
-    return arabic
-      ? 'أقدر أجاوب عن جدولك ودرجاتك وحضورك وتوقعاتك وساعات التخرج. اسأل عن مادة أو عن "التخرج".'
-      : 'I can answer about your schedule, grades, attendance, predictions, and graduation hours. Ask about a course or about graduation.';
+  if (intent === 'attendance') {
+    const rows = named ? courses.filter((course) => course.code === named.code) : courses;
+    if (!rows.length) return pack(arabic ? 'لا يوجد حضور مرتبط بمواد حالية.' : 'No attendance is recorded for current courses.');
+    return pack((arabic ? 'حضورك وغيابك:\n' : 'Your attendance and absences:\n') + attendanceLines(rows, arabic).join('\n'));
   }
-  const named = courses.find((course) => message.toLowerCase().includes(String(course.code).toLowerCase()));
-  if (named) return courseLine(named, arabic);
-  return arabic
-    ? 'أقدر أساعدك في جدولك ودرجاتك وحضورك والتوقعات والتخرج. جرّب تسأل: "إيه جدولى؟" أو "هل أنا معرض للرسوب؟".'
-    : 'I can help with your schedule, grades, attendance, predictions, and graduation. Try "what is my schedule?" or "am I at risk?".';
+  if (intent === 'predictions') {
+    const rows = named ? courses.filter((course) => course.code === named.code) : courses;
+    if (!rows.length) return pack(arabic ? 'لا توجد مواد مسجلة للتنبؤ.' : 'You have no current courses to predict.');
+    const riskWord = { low: 'منخفض', medium: 'متوسط', high: 'مرتفع' };
+    const lines = rows.map((course) => {
+      const risk = arabic ? riskWord[course.risk] : course.risk;
+      return `${course.code} ${courseName(course, arabic)}: ${course.letter} (${course.predictedTotal}) — ${arabic ? 'الخطر' : 'risk'} ${risk}`;
+    });
+    return pack((arabic ? 'توقعات موادك:\n' : 'Predictions for your courses:\n') + lines.join('\n'));
+  }
+  if (intent === 'graduation') {
+    if (!graduation) return pack(arabic ? 'لا تتوفر بيانات التخرج بعد.' : 'Graduation data is not available yet.');
+    return pack(arabic
+      ? `أنجزت ${graduation.creditsEarned} من ${graduation.creditsRequired} ساعة. المتبقي ${graduation.remaining} ساعة، حوالي ${graduation.remainingTerms} فصول، والتخرج المتوقع ${graduation.expectedDate || '—'}.`
+      : `You have completed ${graduation.creditsEarned} of ${graduation.creditsRequired} hours. ${graduation.remaining} hours remain, about ${graduation.remainingTerms} terms, expected around ${graduation.expectedDate || '—'}.`);
+  }
+  const guess = pack(arabic
+    ? 'مش متأكد من السؤال. أقدر أساعدك في الجدول والدرجات والغياب والتخرج.'
+    : 'I am not sure what you need. I can help with your schedule, grades, absences, and graduation.');
+  guess.ambiguous = true;
+  return guess;
 }
 
-module.exports = { answerFromContext, isArabic };
+module.exports = { answerFromContext, detectIntent, normalizeText, isArabic };

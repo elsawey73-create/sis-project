@@ -82,12 +82,18 @@ async function answerStudent(studentId, message) {
     })),
     message,
   });
-  const reply = llm || answerFromContext(message, context);
+  const ruled = llm ? null : answerFromContext(message, context);
+  const reply = llm || ruled.reply;
   await db.query(
     'INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?), (?,?,?)',
     [studentId, 'user', message, studentId, 'assistant', reply]
   );
-  return { reply, provider: llm ? 'llm' : 'rules', ...usage };
+  return {
+    reply,
+    suggestions: ruled ? ruled.suggestions : [],
+    provider: llm ? 'llm' : 'rules',
+    ...usage,
+  };
 }
 
 module.exports = { answerStudent, recentHistory, dailyLimit, studentContext };
