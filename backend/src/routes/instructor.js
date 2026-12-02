@@ -5,6 +5,8 @@ const { HttpError } = require('../utils/errors');
 const { withTx } = require('../utils/tx');
 const { attachMeetings } = require('../utils/meetings');
 const { gradeFromTotal, maxes, computeTotal } = require('../services/gpa');
+const { letterFromScale, totalFromComponents } = require('../domain/gpaPolicy');
+const { loadLimits } = require('../services/features/regulationStore');
 const { notify } = require('../services/notify');
 const { audit } = require('../services/audit');
 const { getNumber } = require('../services/settings');
@@ -14,13 +16,31 @@ router.use(authenticate, authorize('instructor'));
 
 async function ownOffering(req) {
   const [[o]] = await db.query(
-    `SELECT o.*, c.code, c.name_ar, c.name_en, c.has_practical, c.credit_hours
+    `SELECT o.*, c.code, c.name_ar, c.name_en, c.has_practical, c.credit_hours, c.grade_weights
      FROM course_offerings o JOIN courses c ON c.id = o.course_id
      WHERE o.id = ? AND o.instructor_id = ?`,
     [req.params.id, req.user.id]
   );
   if (!o) throw new HttpError(404, 'NOT_FOUND');
   return o;
+}
+
+function componentMaxes(course) {
+  if (course.grade_weights) {
+    try {
+      const parsed = JSON.parse(course.grade_weights);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      /* Keep the faculty default when the stored weights are not JSON. */
+    }
+  }
+  return maxes(course.has_practical);
+}
+
+async function letterFor(conn, total) {
+  const limits = await loadLimits(conn);
+  if (Array.isArray(limits.scale) && limits.scale.length) return letterFromScale(total, limits.scale);
+  return gradeFromTotal(total);
 }
 
 // My offerings.
@@ -75,7 +95,7 @@ router.put('/offerings/:id/grades', async (req, res) => {
   const o = await ownOffering(req);
   const list = req.body.grades;
   if (!Array.isArray(list)) throw new HttpError(400, 'MISSING_FIELDS');
-  const mx = maxes(o.has_practical);
+  const mx = componentMaxes(o);
   const keys = ['coursework', 'midterm', 'practical', 'final_exam'];
   let saved = 0;
 
@@ -102,7 +122,7 @@ router.put('/offerings/:id/grades', async (req, res) => {
       const [[old]] = await conn.query('SELECT * FROM grades WHERE enrollment_id = ?', [enr.id]);
       if (old && keys.every((k) => (old[k] === null ? null : Number(old[k])) === vals[k])) continue; // unchanged
 
-      const total = computeTotal(vals, o.has_practical);
+      const total = o.grade_weights ? totalFromComponents(vals, mx) : computeTotal(vals, o.has_practical);
       await conn.query(
         `INSERT INTO grades (enrollment_id, coursework, midterm, practical, final_exam, total, letter, points, published)
          VALUES (?,?,?,?,?,?,NULL,NULL,0)
@@ -128,7 +148,7 @@ router.post('/offerings/:id/grades/publish', async (req, res) => {
       [o.id]
     );
     for (const r of rows) {
-      const { letter, points } = gradeFromTotal(Number(r.total));
+      const { letter, points } = await letterFor(conn, Number(r.total));
       await conn.query('UPDATE grades SET letter = ?, points = ?, published = 1 WHERE enrollment_id = ?', [letter, points, r.enrollment_id]);
       await conn.query('UPDATE enrollments SET status = ? WHERE id = ?', [points > 0 ? 'completed' : 'failed', r.enrollment_id]);
       await notify(conn, r.student_id, 'grades_published', { course_code: o.code, course_ar: o.name_ar, course_en: o.name_en });

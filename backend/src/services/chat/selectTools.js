@@ -4,12 +4,15 @@ const { extractLookupQuery } = require('./lookup');
 const ALLOWED = {
   student: [
     'get_profile', 'get_grades', 'get_attendance', 'get_schedule', 'get_exams',
-    'get_predictions', 'recommend_courses', 'simulate_gpa', 'create_registration_request',
+    'get_predictions', 'recommend_courses', 'simulate_gpa', 'check_credit_limit',
+    'withdrawal_deadline', 'regulation_lookup', 'create_registration_request',
     'create_reminder', 'generate_study_plan',
   ],
-  instructor: ['list_courses', 'list_at_risk', 'attendance_summary', 'find_student'],
-  advisor: ['list_assigned', 'students_needing_warnings', 'pending_registrations', 'student_plan', 'find_student'],
-  admin: ['find_student'],
+  instructor: ['list_courses', 'list_at_risk', 'attendance_summary', 'find_student', 'check_credit_limit', 'withdrawal_deadline', 'regulation_lookup'],
+  advisor: ['list_assigned', 'students_needing_warnings', 'pending_registrations', 'student_plan', 'find_student', 'check_credit_limit', 'withdrawal_deadline', 'regulation_lookup'],
+  admin: ['find_student', 'check_credit_limit', 'withdrawal_deadline', 'regulation_lookup'],
+  affairs: ['find_student', 'check_credit_limit', 'withdrawal_deadline', 'regulation_lookup'],
+  management: ['check_credit_limit', 'withdrawal_deadline', 'regulation_lookup'],
 };
 
 const STUDENT_INTENT = {
@@ -32,13 +35,25 @@ function allowed(role, name) {
   return (ALLOWED[role] || []).includes(name);
 }
 
+function regulationTool(message) {
+  const text = normalizeText(message);
+  if (/withdraw|انسحاب|اعتذار/.test(text)) return { name: 'withdrawal_deadline', args: { message } };
+  if (/\d+\s*(?:hours|hour|ساعات|ساعه)|credit limit|الحد الاقصي|اقدر اسجل|أقدر أسجل|can i register/.test(text)) {
+    return { name: 'check_credit_limit', args: { message } };
+  }
+  if (/regulation|اللائحه/.test(text)) return { name: 'regulation_lookup', args: { message } };
+  return null;
+}
+
 function selectTools(message, role = 'student', page = {}) {
   const text = normalizeText(message);
-  if (role === 'instructor' || role === 'advisor' || role === 'admin') {
+  if (['instructor', 'advisor', 'admin', 'affairs'].includes(role)) {
     const query = extractLookupQuery(message);
     if (query) return [{ name: 'find_student', args: { query } }];
   }
-  if (role === 'admin') return [];
+  const regulation = regulationTool(message);
+  if (regulation && allowed(role, regulation.name)) return [regulation];
+  if (role === 'admin' || role === 'affairs' || role === 'management') return [];
   if (role === 'instructor') {
     const offeringId = page.offeringId || null;
     if (/at risk|atrisk|خطر|معرض/.test(text)) return [{ name: 'list_at_risk', args: { offeringId } }];

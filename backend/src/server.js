@@ -70,6 +70,7 @@ app.use('/api/notifications', notifications);
 
 app.get('/api/admin/ping', authenticate, authorize('admin'), (req, res) => res.json({ message: 'Hello admin' }));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api', require('./routes/features'));
 
 // Turn thrown errors into { error: CODE }. The frontend translates the code.
 app.use((err, req, res, next) => {

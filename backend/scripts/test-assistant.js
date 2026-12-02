@@ -31,6 +31,9 @@ test('rules pick the same tools the assistant renders', () => {
   assert.equal(selectTools('what courses should I register for', 'student')[0].name, 'recommend_courses');
   assert.equal(selectTools('what is my attendance percentage', 'student')[0].name, 'get_attendance');
   assert.equal(selectTools('if I get B in CS101 what is my GPA', 'student')[0].name, 'simulate_gpa');
+  assert.equal(selectTools('can I register 18 hours with my GPA', 'student')[0].name, 'check_credit_limit');
+  assert.equal(selectTools('what is the excused withdrawal deadline', 'admin')[0].name, 'withdrawal_deadline');
+  assert.equal(selectTools('what is the excused withdrawal deadline', 'student')[0].name, 'withdrawal_deadline');
   assert.equal(selectTools('build a study plan', 'student')[0].name, 'generate_study_plan');
   assert.equal(selectTools('show at-risk students in this course', 'instructor', { offeringId: 5 })[0].name, 'list_at_risk');
   assert.equal(selectTools('show at-risk students in this course', 'instructor', { offeringId: 5 })[0].args.offeringId, 5);

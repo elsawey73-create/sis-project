@@ -147,11 +147,11 @@ router.get('/users', async (req, res) => {
 
 router.post('/users', async (req, res) => {
   const { login_id, password, full_name_ar, full_name_en, email, role, department_id, level } = req.body;
-  if (!login_id || !password || !full_name_ar || !['student', 'instructor', 'admin', 'advisor'].includes(role))
+  if (!login_id || !password || !full_name_ar || !['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].includes(role))
     throw new HttpError(400, 'MISSING_FIELDS');
   if (!/^[A-Za-z0-9_-]{3,30}$/.test(login_id)) throw new HttpError(400, 'INVALID_LOGIN_ID');
   if (String(password).length < 6) throw new HttpError(400, 'WEAK_PASSWORD');
-  if (role !== 'admin' && role !== 'advisor' && !department_id) throw new HttpError(400, 'MISSING_FIELDS');
+  if (!['admin', 'advisor', 'affairs', 'management'].includes(role) && !department_id) throw new HttpError(400, 'MISSING_FIELDS');
 
   const id = await withTx(async (conn) => {
     const [u] = await conn.query(

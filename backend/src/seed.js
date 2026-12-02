@@ -8,6 +8,7 @@ if (process.env.NODE_ENV === 'production') {
 const bcrypt = require('bcryptjs');
 const db = require('./config/db');
 const { gradeFromTotal, computeTotal } = require('./services/gpa');
+const { featureExtras } = require('./seedFeatures');
 
 const iso = (offsetDays) => {
   const d = new Date();
@@ -116,6 +117,7 @@ async function portalsExtras() {
     const [[existingUsers]] = await db.query('SELECT COUNT(*) AS n FROM users');
     if (Number(existingUsers.n) > 0) {
       await portalsExtras();
+      await featureExtras();
       process.exit(0);
     }
     // ---------- Departments ----------
@@ -241,6 +243,7 @@ async function portalsExtras() {
     console.log('  20260001  / Student@123  (Sara - new student)');
     console.log('  A1001     / Advisor@123  (advisor)');
     await portalsExtras();
+    await featureExtras();
   } catch (e) {
     console.error('Seed failed:', e.message);
     process.exit(1);

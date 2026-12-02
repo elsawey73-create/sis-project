@@ -159,10 +159,12 @@ function suggestionsFor(actor, page = {}) {
   if (actor.role === 'advisor') {
     return ['Which students need warnings?', 'Pending registrations'];
   }
-  if (actor.role === 'admin') return ['Find a student by name'];
+  if (actor.role === 'admin' || actor.role === 'affairs' || actor.role === 'management') {
+    return ['Find a student by name', 'Can I register 18 hours with my GPA?', 'What is the excused withdrawal deadline?'];
+  }
   if (path.includes('grades')) return ['What is my GPA?', 'If I get B in my courses, what is my GPA?'];
   if (path.includes('attendance')) return ['What is my attendance percentage?', 'Which course is near the absence limit?'];
-  return ['What is my attendance percentage?', 'What courses should I register for?', 'When is my next lecture?', 'Build a study plan'];
+  return ['What is my attendance percentage?', 'Can I register 18 hours with my GPA?', 'What is the excused withdrawal deadline?', 'Build a study plan'];
 }
 
 async function actorHistory(actor) {

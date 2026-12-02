@@ -7,6 +7,8 @@ const PREFERENCE_TYPES = [
   'exam_reminder',
   'registration_open',
   'academic_warning',
+  'waitlist_offer',
+  'seat_swap',
 ];
 
 async function allows(q, userId, type) {

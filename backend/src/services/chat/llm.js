@@ -38,6 +38,9 @@ function toolDefinitions(names) {
     pending_registrations: 'Registration requests waiting for this advisor.',
     student_plan: 'Study plan for one assigned student.',
     find_student: 'Find a student by Arabic or English name, or by student ID, inside the caller\'s own students. Returns one profile (GPA, courses, attendance) or a list of choices when several names match. Call this immediately when the user gives a name or an ID. Never ask the user for an ID if they already gave a name.',
+    check_credit_limit: 'Answer whether the student may register a number of credit hours, using the active university regulation and the student GPA.',
+    withdrawal_deadline: 'Answer the withdrawal or excused-withdrawal deadline from the active university regulation.',
+    regulation_lookup: 'Quote the active university regulation when the question is about academic rules.',
   };
   return names.map((name) => ({
     type: 'function',

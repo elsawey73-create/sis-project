@@ -78,6 +78,23 @@ async function getStanding(q, studentId) {
      WHERE e.student_id = ? AND e.status IN ('completed','failed')`,
     [studentId]
   );
+  let policy = 'replace';
+  try {
+    const { loadLimits } = require('./features/regulationStore');
+    const limits = await loadLimits(q);
+    if (limits.retakePolicy === 'average') policy = 'average';
+  } catch {
+    policy = 'replace';
+  }
+  if (policy === 'average') {
+    const { cumulativeGpa } = require('../domain/gpaPolicy');
+    const standing = cumulativeGpa(rows, 'average');
+    return {
+      cgpa: standing.cgpa,
+      credits_attempted: standing.credits_attempted,
+      credits_earned: standing.credits_earned,
+    };
+  }
   const { cgpa, credits_attempted, credits_earned } = standingFromAttempts(rows);
   return { cgpa, credits_attempted, credits_earned };
 }

@@ -214,6 +214,7 @@ function scheduleIcs(payload) {
 }
 
 module.exports = {
+  pdfBuffer,
   sessionReportXlsx,
   sessionReportPdf,
   courseReportXlsx,

@@ -435,12 +435,12 @@ const HANDLERS = {
     if (!query) {
       return blockResult(say('اكتب اسم الطالب أو رقمه.', 'Type a student name or ID.'), []);
     }
-    const scope = actor.role === 'admin'
+    const scope = actor.role === 'admin' || actor.role === 'affairs' || actor.role === 'management'
       ? ''
       : actor.role === 'advisor'
         ? ' AND u.id IN (SELECT student_id FROM advisor_students WHERE advisor_id = ?)'
         : ' AND u.id IN (SELECT e.student_id FROM enrollments e JOIN course_offerings o ON o.id = e.offering_id WHERE o.instructor_id = ?)';
-    const params = actor.role === 'admin' ? [] : [actor.id];
+    const params = actor.role === 'admin' || actor.role === 'affairs' || actor.role === 'management' ? [] : [actor.id];
     const [candidates] = await db.query(
       `SELECT u.id, u.full_name_ar, u.full_name_en, st.student_code, st.level,
               d.name_ar AS department_ar, d.name_en AS department_en
@@ -559,7 +559,52 @@ const HANDLERS = {
       courses: plan?.recommendations || [],
     }]);
   },
+
+  async check_credit_limit(actor, args, db) {
+    return regulationReply(actor, args, db, 'credits');
+  },
+
+  async withdrawal_deadline(actor, args, db) {
+    return regulationReply(actor, args, db, 'withdrawal');
+  },
+
+  async regulation_lookup(actor, args, db) {
+    return regulationReply(actor, args, db, 'general');
+  },
 };
+
+async function regulationReply(actor, args, db, topic) {
+  const { loadLimits } = require('../features/regulationStore');
+  const { answerQuestion } = require('../../domain/regulations');
+  const limits = await loadLimits(db);
+  let gpa = null;
+  if (actor.role === 'student') {
+    const standing = await getStanding(db, actor.id);
+    gpa = standing.cgpa;
+  }
+  const answer = answerQuestion({ question: args.message || '', limits, student: { gpa } });
+  const lang = args.lang === 'ar' ? 'ar' : 'en';
+  let reply;
+  if (topic === 'withdrawal' || answer.topic === 'withdrawal') {
+    reply = lang === 'ar'
+      ? `موعد ${answer.excused ? 'الانسحاب بعذر' : 'الانسحاب'} هو ${answer.deadline || 'غير محدد في اللائحة'}.`
+      : `The ${answer.excused ? 'excused withdrawal' : 'withdrawal'} deadline is ${answer.deadline || 'not set in the regulations'}.`;
+  } else if (answer.topic === 'credits' || topic === 'credits') {
+    const gpaText = answer.gpa == null ? (lang === 'ar' ? 'بدون معدل بعد' : 'no GPA yet') : `GPA ${answer.gpa}`;
+    const decision = answer.asked == null
+      ? ''
+      : answer.allowed
+        ? (lang === 'ar' ? ` ${answer.asked} ساعة مسموحة.` : ` ${answer.asked} hours is allowed.`)
+        : (lang === 'ar' ? ` ${answer.asked} ساعة أعلى من الحد.` : ` ${answer.asked} hours is above the limit.`);
+    reply = lang === 'ar'
+      ? `الحد الأقصى للتسجيل هو ${answer.max} ساعة (${gpaText}). الحد الأدنى ${answer.min ?? '—'} ساعة.${decision}`
+      : `The registration cap is ${answer.max} hours (${gpaText}). The minimum is ${answer.min ?? '—'} hours.${decision}`;
+  } else {
+    reply = answer.excerpt || (lang === 'ar' ? 'لا توجد لائحة مفعّلة.' : 'No active regulation is stored.');
+  }
+  if (answer.excerpt && topic !== 'general') reply = `${reply}\n${answer.excerpt}`;
+  return blockResult(reply, []);
+}
 
 async function insightsFor(actor, db = defaultDb) {
   if (actor.role !== 'student') return [];

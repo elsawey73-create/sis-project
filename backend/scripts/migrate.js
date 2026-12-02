@@ -132,6 +132,26 @@ async function patchFeatures(conn) {
   }
 }
 
+// Columns and roles added with the ACU feature set. Safe to repeat.
+async function patchAcu(conn) {
+  await addColumn(conn, 'departments', 'faculty_id', 'INT NULL');
+  await addColumn(conn, 'students', 'program_id', 'INT NULL');
+  await addColumn(conn, 'students', 'minor_program_id', 'INT NULL');
+  await addColumn(conn, 'semesters', 'drop_end', 'DATE NULL');
+  await addColumn(conn, 'courses', 'grade_weights', 'VARCHAR(200) NULL');
+  await addColumn(conn, 'enrollments', 'deprived', 'TINYINT(1) NOT NULL DEFAULT 0');
+  const [[roleCol]] = await conn.query(
+    `SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
+  );
+  if (roleCol && (!String(roleCol.t).includes("'affairs'") || !String(roleCol.t).includes("'management'"))) {
+    await conn.query(
+      "ALTER TABLE users MODIFY role ENUM('student','instructor','admin','advisor','affairs','management') NOT NULL"
+    );
+    console.log('Added users.role affairs and management');
+  }
+}
+
 (async () => {
   const server = await mysql.createConnection({
     host: db.host,
@@ -194,6 +214,7 @@ async function patchFeatures(conn) {
   }
 
   await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
+  await patchAcu(conn);
 
   console.log(`Database \`${dbName}\` is ready.`);
   await conn.end();

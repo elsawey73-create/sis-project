@@ -2,7 +2,9 @@ const router = require('express').Router();
 const db = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
-const { getStanding, standingFromAttempts, maxCredits, maxes, isPassOnly } = require('../services/gpa');
+const { getStanding, standingFromAttempts, maxes, isPassOnly } = require('../services/gpa');
+const { loadLimits, registrationHold } = require('../services/features/regulationStore');
+const { creditCap } = require('../domain/registrationRules');
 const { occupying } = require('../domain/enrollment');
 const { audit } = require('../services/audit');
 const { studentExportXlsx, transcriptPdf } = require('../services/exports');
@@ -50,11 +52,24 @@ router.get('/summary', async (req, res) => {
     );
     current = { courses: c.courses, credits: Number(c.credits) };
   }
-  res.json({ standing, semester: sem || null, current, max_credits: maxCredits(standing) });
+  const limits = await loadLimits(db);
+  res.json({
+    standing,
+    semester: sem || null,
+    current,
+    max_credits: creditCap(standing.cgpa, limits.creditBands),
+    min_credits: limits.minCredits,
+  });
 });
+
+async function hiddenResults(studentId) {
+  const hold = await registrationHold(db, studentId);
+  if (hold?.hidesResults) throw new HttpError(403, 'RESULTS_HIDDEN', { reason: hold.reason });
+}
 
 // Published grades, one row per course.
 router.get('/grades', async (req, res) => {
+  await hiddenResults(req.user.id);
   const [rows] = await db.query(
     `SELECT e.id AS enrollment_id, c.id AS course_id, s.id AS semester_id, s.name_ar AS semester_ar,
             s.name_en AS semester_en, s.start_date, c.code, c.name_ar, c.name_en, c.credit_hours, c.has_practical,
@@ -143,10 +158,12 @@ async function buildTranscript(userId) {
 
 // Full transcript: every semester, plus semester GPA and the cumulative GPA.
 router.get('/transcript', async (req, res) => {
+  await hiddenResults(req.user.id);
   res.json(await buildTranscript(req.user.id));
 });
 
 router.get('/transcript.pdf', async (req, res) => {
+  await hiddenResults(req.user.id);
   const payload = await buildTranscript(req.user.id);
   const body = await transcriptPdf(payload);
   res.set('Content-Disposition', 'attachment; filename="transcript.pdf"');
