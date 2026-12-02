@@ -60,7 +60,7 @@ async function mySchedule(req) {
 
 router.get('/me/schedule.ics', async (req, res) => {
   const payload = await mySchedule(req);
-  res.set('Content-Disposition', 'attachment; filename="unidex-schedule.ics"');
+  res.set('Content-Disposition', 'attachment; filename="acu-schedule.ics"');
   res.type('text/calendar');
   res.send(scheduleIcs(payload));
 });
@@ -68,7 +68,7 @@ router.get('/me/schedule.ics', async (req, res) => {
 router.get('/me/schedule.pdf', async (req, res) => {
   const payload = await mySchedule(req);
   const body = await schedulePdf(payload);
-  res.set('Content-Disposition', 'attachment; filename="unidex-schedule.pdf"');
+  res.set('Content-Disposition', 'attachment; filename="acu-schedule.pdf"');
   res.type('application/pdf');
   res.send(Buffer.from(body));
 });

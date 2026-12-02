@@ -1,6 +1,18 @@
 export const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 export const hhmm = (t) => (t || '').slice(0, 5);
 
+const HONORIFIC = new Set([
+  'dr', 'mr', 'mrs', 'ms', 'miss', 'prof', 'professor', 'eng',
+  'د', 'أ', 'م', 'أستاذ', 'الدكتور', 'الدكتورة', 'المهندس', 'المهندسة',
+]);
+
+// First personal name, skipping Dr. / Ms. / د. and the same titles in Arabic.
+export function givenName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const plain = (part) => part.replace(/^[\s.]+|[\s.]+$/g, '').toLowerCase();
+  return parts.find((part) => part && !HONORIFIC.has(plain(part))) || parts[0] || '';
+}
+
 // Turn an API error into a sentence in the active language.
 export function errorText(err, t) {
   const d = err?.response?.data;

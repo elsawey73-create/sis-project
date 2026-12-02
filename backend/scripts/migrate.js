@@ -193,6 +193,8 @@ async function patchFeatures(conn) {
     console.log(`Applied sql/${filename}`);
   }
 
+  await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
+
   console.log(`Database \`${dbName}\` is ready.`);
   await conn.end();
 })().catch((err) => {

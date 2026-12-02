@@ -15,6 +15,7 @@ export default function StudentHome() {
     name: pick(user.full_name_ar, user.full_name_en),
     studentCode: student?.student_code,
     department: pick(student?.department_ar, student?.department_en),
+    level: student?.level,
     summary,
     dashboard,
   };

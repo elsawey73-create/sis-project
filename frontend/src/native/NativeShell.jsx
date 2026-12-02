@@ -4,12 +4,10 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
 import { errorText } from '../utils/format';
 import { startLecture } from '../utils/lecture';
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import ThemeSwitcher from '../components/ThemeSwitcher';
 import { Alert } from '../components/ui';
 import Icon from './icons';
 import QrScanner from './QrScanner';
@@ -76,19 +74,16 @@ function tabOn(tab, pathname) {
 }
 
 export function NativeChrome() {
-  const { preference } = useTheme();
   useEffect(() => {
-    const nav = getComputedStyle(document.documentElement).getPropertyValue('--color-nav').trim();
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');
       meta.setAttribute('name', 'theme-color');
       document.head.appendChild(meta);
     }
-    if (nav) meta.setAttribute('content', nav);
-    // Both themes keep a dark navigation chrome, so status icons stay light.
+    meta.setAttribute('content', '#0B1F45');
     SystemBars.setStyle({ style: SystemBarsStyle.Dark }).catch(() => {});
-  }, [preference]);
+  }, []);
   return null;
 }
 
@@ -138,10 +133,12 @@ export default function NativeShell() {
   return (
     <div className="native-shell">
       <header className="native-topbar">
-        {showBack && (
+        {showBack ? (
           <button type="button" className="native-back" onClick={() => navigate(-1)} aria-label={t('native.back')}>
             <Icon name="back" />
           </button>
+        ) : (
+          <img className="native-mark" src="/assets/acu-crest.png" alt="" />
         )}
         <h1 className="native-top-title">{title}</h1>
       </header>
@@ -197,7 +194,6 @@ export default function NativeShell() {
             </div>
           </div>
           <div className="native-sheet-tools">
-            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
           <div className="native-stack">

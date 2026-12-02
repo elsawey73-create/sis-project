@@ -206,7 +206,7 @@ router.get('/export.xlsx', async (req, res) => {
   ]);
   const body = await studentExportXlsx({ grades, attendance, schedule });
   await audit(req.user.id, 'student.export', 'user', req.user.id, 'xlsx');
-  res.set('Content-Disposition', 'attachment; filename="unidex-record.xlsx"');
+  res.set('Content-Disposition', 'attachment; filename="acu-record.xlsx"');
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.send(Buffer.from(body));
 });

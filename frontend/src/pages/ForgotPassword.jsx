@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
-import AuthFrame from '../components/AuthFrame';
+import AuthStage from '../components/shell/AuthStage';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function ForgotPassword() {
@@ -27,11 +27,11 @@ export default function ForgotPassword() {
   }
 
   return (
-    <AuthFrame
+    <AuthStage
       title={t('reset.requestTitle')}
       hint={t('reset.requestHint')}
       onSubmit={handleSubmit}
-      footer={<p className="auth-footer"><Link to="/login">{t('reset.backToLogin')}</Link></p>}
+      footer={<p><Link to="/login">{t('reset.backToLogin')}</Link></p>}
     >
       <label htmlFor="reset-identifier">{t('reset.identifier')}</label>
       <input
@@ -53,6 +53,6 @@ export default function ForgotPassword() {
       <button className="btn" disabled={submitting}>
         {submitting ? t('reset.submitting') : t('reset.submit')}
       </button>
-    </AuthFrame>
+    </AuthStage>
   );
 }

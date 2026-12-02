@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
-import AuthFrame from '../components/AuthFrame';
+import AuthStage from '../components/shell/AuthStage';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -46,10 +46,10 @@ export default function ResetPassword() {
   const errorText = errorCode === 'missing' ? t('reset.missingToken') : errorCode ? t('error.' + errorCode) : '';
 
   return (
-    <AuthFrame
+    <AuthStage
       title={t('reset.setTitle')}
       onSubmit={handleSubmit}
-      footer={!done ? <p className="auth-footer"><Link to="/forgot-password">{t('reset.requestTitle')}</Link></p> : null}
+      footer={!done ? <p><Link to="/forgot-password">{t('reset.requestTitle')}</Link></p> : null}
     >
       {done ? (
         <div className="alert alert-success">
@@ -84,6 +84,6 @@ export default function ResetPassword() {
           </button>
         </>
       )}
-    </AuthFrame>
+    </AuthStage>
   );
 }

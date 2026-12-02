@@ -14,12 +14,11 @@ export function StatCard({ label, value, hint, icon }) {
 export function Gauge({ value, caption, sub }) {
   const pct = value == null || Number.isNaN(Number(value)) ? 0 : Math.max(0, Math.min(100, Number(value)));
   return (
-    <div className="v3-gauge" style={{ '--p': pct }} role="img" aria-label={caption || `${pct}%`}>
-      <div className="v3-gauge-arc" />
-      <div className="v3-gauge-read">
-        <strong>{caption || (value == null ? '—' : `${Math.round(pct)}%`)}</strong>
-        {sub ? <span>{sub}</span> : null}
+    <div className="acu-gauge-wrap">
+      <div className="acu-gauge" style={{ '--p': pct }} role="img" aria-label={caption || `${pct}%`}>
+        <div><strong>{caption || (value == null ? '—' : `${Math.round(pct)}%`)}</strong></div>
       </div>
+      {sub ? <span className="acu-gauge-sub">{sub}</span> : null}
     </div>
   );
 }

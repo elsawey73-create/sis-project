@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, homeByRole } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import AuthFrame from '../components/AuthFrame';
+import AuthStage from '../components/shell/AuthStage';
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -34,10 +34,10 @@ export default function Login() {
   }
 
   return (
-    <AuthFrame
+    <AuthStage
       title={t('login.title')}
       onSubmit={handleSubmit}
-      footer={<p className="auth-footer"><Link to="/forgot-password">{t('login.forgot')}</Link></p>}
+      footer={<p><Link to="/forgot-password">{t('login.forgot')}</Link></p>}
     >
       <label>{t('login.id')}</label>
       <input
@@ -61,6 +61,6 @@ export default function Login() {
       <button className="btn" disabled={submitting}>
         {submitting ? t('login.submitting') : t('login.submit')}
       </button>
-    </AuthFrame>
+    </AuthStage>
   );
 }

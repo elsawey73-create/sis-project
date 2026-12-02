@@ -1,6 +1,6 @@
 {
   "appId": "com.unidex.app",
-  "appName": "Unidex",
+  "appName": "ACU",
   "webDir": "dist",
   "server": {
     "androidScheme": "https",

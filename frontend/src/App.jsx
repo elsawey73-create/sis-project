@@ -6,7 +6,7 @@ import { isNativeApp } from './native/platform';
 import { NativeChrome } from './native/NativeShell';
 import { AuthProvider, useAuth, homeByRole } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
-import Layout from './components/Layout';
+import Shell from './components/shell/Shell';
 import { ScreenLoading } from './components/ui';
 import InactivityGuard from './components/InactivityGuard';
 import Login from './pages/Login';
@@ -61,7 +61,7 @@ export default function App() {
 
             {/* Any signed-in user */}
             <Route element={<ProtectedRoute />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/catalog" element={<Catalog />} />
                 <Route path="/calendar" element={<Calendar />} />
                 <Route path="/notifications" element={<Notifications />} />
@@ -69,14 +69,14 @@ export default function App() {
             </Route>
 
             <Route element={<ProtectedRoute roles={['student', 'instructor']} />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/messages" element={<Messages />} />
                 <Route path="/messages/:id" element={<Messages />} />
               </Route>
             </Route>
 
             <Route element={<ProtectedRoute roles={['student']} />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/student" element={<StudentHome />} />
                 <Route path="/student/profile" element={<EditProfile />} />
                 <Route path="/student/password" element={<ChangePassword />} />
@@ -95,7 +95,7 @@ export default function App() {
             </Route>
 
             <Route element={<ProtectedRoute roles={['instructor']} />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/doctor" element={<DoctorHome />} />
                 <Route path="/doctor/offerings/:id" element={<OfferingRoster />} />
                 <Route path="/doctor/attendance/:id" element={<AttendanceSession />} />
@@ -103,14 +103,14 @@ export default function App() {
             </Route>
 
             <Route element={<ProtectedRoute roles={['advisor']} />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/advisor" element={<AdvisorHome />} />
                 <Route path="/advisor/students/:id" element={<AdvisorStudent />} />
               </Route>
             </Route>
 
             <Route element={<ProtectedRoute roles={['admin']} />}>
-              <Route element={<Layout />}>
+              <Route element={<Shell />}>
                 <Route path="/admin" element={<AdminHome />} />
                 <Route path="/admin/catalog" element={<AdminCatalog />} />
                 <Route path="/admin/offerings" element={<AdminOfferings />} />

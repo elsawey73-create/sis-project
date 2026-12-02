@@ -155,14 +155,17 @@ export default function ChatWidget() {
   const chips = suggestions.length ? suggestions : [t('chat.suggest.schedule'), t('chat.suggest.absence')];
 
   return (
-    <div className="chat-dock">
+    <div className={`chat-dock${open ? ' is-open' : ''}`}>
       {open && (
-        <section className="chat-panel card" aria-label={t('nav.chat')}>
-          <div className="row between">
-            <span className="row"><span className="chat-avatar" aria-hidden="true">U</span><strong>{t('nav.chat')}</strong></span>
-            <button type="button" className="b b-ghost" onClick={() => setOpen(false)}>{t('native.close')}</button>
-          </div>
-          {remaining != null && <p className="muted small">{t('chat.remaining')}: {remaining}</p>}
+        <section className="chat-panel" aria-label={t('nav.chat')}>
+          <header className="chat-head">
+            <img src="/assets/acu-crest.png" alt="" />
+            <div>
+              <strong>{t('nav.chat')}</strong>
+              <small>ACU{remaining != null ? ` · ${t('chat.remaining')}: ${remaining}` : ''}</small>
+            </div>
+            <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={t('native.close')}>×</button>
+          </header>
           <div className="chat-log" ref={logRef}>
             {insights.length > 0 && (
               <div className="asst-card">
@@ -210,8 +213,9 @@ export default function ChatWidget() {
           </div>
         </section>
       )}
-      <button type="button" className="chat-launcher b b-primary" onClick={() => setOpen((value) => !value)}>
-        ✦ {t('nav.chat')}
+      <button type="button" className="chat-launcher" onClick={() => setOpen((value) => !value)}>
+        <img src="/assets/acu-crest.png" alt="" />
+        {t('nav.chat')}
       </button>
     </div>
   );

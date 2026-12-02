@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { LoadError, Loading, Tag } from '../../components/ui';
-import { Avatar, Meter, RiskChip, StatCard } from '../../components/ds';
+import { RiskChip } from '../../components/ds';
+import Glyph, { IconCircle } from '../../components/shell/Icons';
+import { givenName } from '../../utils/format';
 
 export default function AdvisorHome() {
+  const { user } = useAuth();
   const { t, pick } = useLanguage();
   const students = useFetch('/advisor/students');
   const pending = useFetch('/advisor/registrations');
+  const semesters = useFetch('/semesters');
   const [msg, setMsg] = useState('');
   async function decide(id, approval) {
     await api.post(`/advisor/registrations/${id}`, { approval });
@@ -21,47 +26,55 @@ export default function AdvisorHome() {
   const rows = students.data || [];
   const waiting = pending.data || [];
   const atRisk = rows.filter((student) => student.highRisk > 0);
+  const warnings = rows.reduce((sum, student) => sum + (student.warnings || 0), 0);
+  const name = pick(user?.full_name_ar, user?.full_name_en);
+  const first = givenName(name);
+  const current = (semesters.data || []).find((row) => row.is_current);
+  const semester = current ? pick(current.name_ar, current.name_en) : '';
   return (
-    <div className="v3-split">
-      <div className="stack">
-        {msg && <p className="muted">{msg}</p>}
-        <div className="v3-kpis">
-          <StatCard label={t('ui.assigned')} value={rows.length} />
-          <StatCard label={t('portal.pendingReg')} value={waiting.length} />
-          <StatCard label={t('pred.atRisk')} value={atRisk.length} />
-          <StatCard label={t('ui.warningsIssued')} value={rows.reduce((sum, student) => sum + (student.warnings || 0), 0)} />
+    <>
+      <header className="hero">
+        <div>
+          <h1>{t('home.hello').replace('{name}', first)}</h1>
+          <p className="hero-meta">{t('ui.advisorPortal')}{user?.login_id ? <> · <bdi>{user.login_id}</bdi></> : null}</p>
         </div>
-        <section className="v3-panel">
-          <h3>{t('ui.myStudents')}</h3>
+        {semester && <div className="sem-badge"><img src="/assets/acu-crest.png" alt="" /><span>{semester}</span></div>}
+      </header>
+      {msg && <p className="alert alert-success">{msg}</p>}
+      <section className="stats">
+        <article className="stat-card"><IconCircle name="user" /><div><div className="stat-label">{t('ui.assigned')}</div><div className="stat-value">{rows.length}</div></div></article>
+        <article className="stat-card"><IconCircle name="doc" /><div><div className="stat-label">{t('portal.pendingReg')}</div><div className="stat-value">{waiting.length}</div></div></article>
+        <article className="stat-card"><IconCircle name="info" /><div><div className="stat-label">{t('pred.atRisk')}</div><div className="stat-value">{atRisk.length}</div></div></article>
+        <article className="stat-card"><IconCircle name="mega" /><div><div className="stat-label">{t('ui.warningsIssued')}</div><div className="stat-value">{warnings}</div></div></article>
+      </section>
+      <div className="dash">
+        <section className="panel">
+          <div className="panel-head"><h2><Glyph name="user" /> {t('ui.myStudents')}</h2></div>
           <div className="table-wrap">
             <table className="table table-cards">
               <thead>
                 <tr>
                   <th>{t('col.student')}</th>
                   <th>GPA</th>
-                  <th>{t('stat.creditsEarned')}</th>
+                  <th>{t('stat.credits')}</th>
                   <th>{t('ui.risk')}</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
+                {rows.length === 0 && <tr><td colSpan={5} className="muted">{t('portal.none')}</td></tr>}
                 {rows.map((student) => {
                   const risk = student.highRisk > 0 ? 'high' : Number(student.cgpa) > 0 && Number(student.cgpa) < 2 ? 'medium' : 'low';
                   return (
                     <tr key={student.id}>
                       <td data-label={t('col.student')}>
-                        <div className="v3-person">
-                          <Avatar name={pick(student.full_name_ar, student.full_name_en)} />
-                          <div>
-                            <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
-                            <small><bdi>{student.student_code}</bdi></small>
-                          </div>
-                        </div>
+                        <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
+                        <div className="muted small"><bdi>{student.student_code}</bdi></div>
                       </td>
-                      <td data-label="GPA">{student.cgpa ?? '—'} <Meter value={student.cgpa == null ? null : Number(student.cgpa) * 25} /></td>
-                      <td data-label={t('stat.creditsEarned')}>{student.credits_earned ?? '—'}</td>
+                      <td data-label="GPA">{student.cgpa ?? '—'}</td>
+                      <td data-label={t('stat.credits')}>{student.credits_earned ?? '—'}</td>
                       <td data-label={t('ui.risk')}><RiskChip risk={risk}>{t('pred.' + risk)}</RiskChip></td>
-                      <td data-label=""><Link to={`/advisor/students/${student.id}`}>{t('ui.viewPlan')}</Link></td>
+                      <td data-label=""><Link className="gold-link" to={`/advisor/students/${student.id}`}>{t('ui.viewPlan')}</Link></td>
                     </tr>
                   );
                 })}
@@ -69,43 +82,40 @@ export default function AdvisorHome() {
             </table>
           </div>
         </section>
-      </div>
-      <aside className="stack">
-        <section className="v3-panel">
-          <h3>{t('ui.requests')}</h3>
-          {waiting.length === 0 && <p className="muted">{t('portal.none')}</p>}
-          {waiting.map((row) => (
-            <div key={row.id} className="stack">
-              <div className="v3-person">
-                <Avatar name={pick(row.full_name_ar, row.full_name_en)} />
+        <div className="stack">
+          <section className="panel">
+            <div className="panel-head"><h2><Glyph name="doc" /> {t('ui.requests')}</h2></div>
+            {waiting.length === 0 && <p className="muted">{t('portal.none')}</p>}
+            {waiting.map((row) => (
+              <article key={row.id} className="notice">
+                <IconCircle name="user" />
                 <div>
                   <strong>{pick(row.full_name_ar, row.full_name_en)}</strong>
-                  <small>{row.code} {pick(row.name_ar, row.name_en)}</small>
+                  <span>{row.code} {pick(row.name_ar, row.name_en)}</span>
+                  <div className="row gap-top">
+                    <button type="button" className="b b-primary" onClick={() => decide(row.id, 'approved')}>{t('portal.approve')}</button>
+                    <button type="button" className="b b-ghost" onClick={() => decide(row.id, 'rejected')}>{t('portal.reject')}</button>
+                  </div>
                 </div>
-              </div>
-              <div className="v3-actions">
-                <button type="button" className="b b-primary" onClick={() => decide(row.id, 'approved')}>{t('portal.approve')}</button>
-                <button type="button" className="b b-ghost" onClick={() => decide(row.id, 'rejected')}>{t('portal.reject')}</button>
-              </div>
-            </div>
-          ))}
-        </section>
-        <section className="v3-panel">
-          <h3>{t('pred.atRisk')}</h3>
-          {atRisk.length === 0 && <p className="muted">{t('pred.atRiskNone')}</p>}
-          {atRisk.map((student) => (
-            <Link key={student.id} className="v3-person" to={`/advisor/students/${student.id}`}>
-              <Avatar name={pick(student.full_name_ar, student.full_name_en)} />
-              <div>
-                <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
-                <small>GPA {student.cgpa ?? '—'} · {t('pred.high')} {student.highRisk}</small>
-              </div>
-              <RiskChip risk="high">{t('pred.high')}</RiskChip>
-            </Link>
-          ))}
-        </section>
-      </aside>
-    </div>
+              </article>
+            ))}
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2><Glyph name="info" /> {t('pred.atRisk')}</h2></div>
+            {atRisk.length === 0 && <p className="muted">{t('pred.atRiskNone')}</p>}
+            {atRisk.map((student) => (
+              <Link key={student.id} className="notice" to={`/advisor/students/${student.id}`}>
+                <IconCircle name="user" />
+                <div>
+                  <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
+                  <span>GPA {student.cgpa ?? '—'} · {t('pred.high')} {student.highRisk}</span>
+                </div>
+              </Link>
+            ))}
+          </section>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -125,20 +135,32 @@ export function AdvisorStudent() {
   }
   return (
     <div className="stack">
-      <h2 className="m0">{pick(plan.student.full_name_ar, plan.student.full_name_en)}</h2>
-      <p className="muted">GPA {detail.data.standing.cgpa ?? '—'} · {plan.progressPct}%</p>
-      <section className="portal-card">
-        <h3 className="m0">{t('portal.recommend')}</h3>
-        {plan.recommendations.map((course) => <p key={course.id}>{course.code} {pick(course.name_ar, course.name_en)}</p>)}
+      <header className="hero">
+        <div>
+          <h1>{pick(plan.student.full_name_ar, plan.student.full_name_en)}</h1>
+          <p className="hero-meta">GPA {detail.data.standing.cgpa ?? '—'} · {plan.progressPct}%</p>
+        </div>
+      </header>
+      <section className="panel">
+        <div className="panel-head"><h2>{t('portal.progress')}</h2></div>
+        <div className="progress-line">
+          <div className="bar"><span style={{ width: `${plan.progressPct || 0}%` }} /></div>
+          <strong>{plan.progressPct}%</strong>
+        </div>
       </section>
-      <section className="portal-card">
-        <h3 className="m0">{t('pred.atRisk')}</h3>
+      <section className="panel">
+        <h2>{t('portal.recommend')}</h2>
+        {plan.recommendations.map((course) => <p key={course.id}>{course.code} {pick(course.name_ar, course.name_en)}</p>)}
+        {plan.recommendations.length === 0 && <p className="muted">{t('portal.none')}</p>}
+      </section>
+      <section className="panel">
+        <h2>{t('pred.atRisk')}</h2>
         {prediction.courses.filter((course) => course.risk !== 'low').map((course) => (
           <p key={course.offeringId}>{course.code} <Tag kind="warn">{t('pred.' + course.risk)}</Tag> {course.reasons.map((reason) => t('pred.reason.' + reason)).join(' · ')}</p>
         ))}
       </section>
-      <section className="portal-card">
-        <h3 className="m0">{t('portal.warnings')}</h3>
+      <section className="panel">
+        <h2>{t('portal.warnings')}</h2>
         {warnings.map((warning) => <p key={warning.id}><Tag>{warning.level}</Tag> {warning.message}</p>)}
         <form onSubmit={warn} className="row">
           <input value={message} onChange={(event) => setMessage(event.target.value)} placeholder={t('portal.warning')} />

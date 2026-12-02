@@ -120,7 +120,7 @@ router.get('/backup', async (req, res) => {
   };
   await audit(req.user.id, 'backup.download', 'database', null, 'json');
   res.set('Cache-Control', 'no-store');
-  res.set('Content-Disposition', 'attachment; filename="unidex-backup.json"');
+  res.set('Content-Disposition', 'attachment; filename="acu-backup.json"');
   res.json({
     exported_at: new Date().toISOString(),
     omitted: ['password_hash', 'qr_secret', 'password_reset_tokens', 'attendance_records.photo', 'course_evaluations'],

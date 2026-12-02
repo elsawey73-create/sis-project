@@ -77,12 +77,22 @@ async function reserveMessage(studentId) {
 }
 
 async function recentHistory(studentId) {
-  const [rows] = await db.query(
-    `SELECT id, role, content, payload_json, created_at FROM chat_messages
-     WHERE student_id = ? ORDER BY id DESC LIMIT 30`,
-    [studentId]
-  );
-  return rows.reverse();
+  try {
+    const [rows] = await db.query(
+      `SELECT id, role, content, payload_json, created_at FROM chat_messages
+       WHERE student_id = ? ORDER BY id DESC LIMIT 30`,
+      [studentId]
+    );
+    return rows.reverse();
+  } catch (error) {
+    if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
+    const [rows] = await db.query(
+      `SELECT id, role, content, created_at FROM chat_messages
+       WHERE student_id = ? ORDER BY id DESC LIMIT 30`,
+      [studentId]
+    );
+    return rows.reverse();
+  }
 }
 
 async function reserveActor(actor) {
