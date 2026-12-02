@@ -3,8 +3,9 @@ const { HttpError } = require('../../utils/errors');
 const { predictForStudent } = require('../predictor');
 const { planFor } = require('../advisor');
 const { answerFromContext } = require('./rules');
-const { completeWithTools, toolDefinitions } = require('./llm');
+const { completeWithTools, toolDefinitions, replyLanguage, keepReply } = require('./llm');
 const { selectTools, ALLOWED, allowed } = require('./selectTools');
+const { extractLookupQuery } = require('./lookup');
 const { executeTool, insightsFor } = require('./tools');
 
 function dailyLimit() {
@@ -158,9 +159,40 @@ function suggestionsFor(actor, page = {}) {
   if (actor.role === 'advisor') {
     return ['Which students need warnings?', 'Pending registrations'];
   }
+  if (actor.role === 'admin') return ['Find a student by name'];
   if (path.includes('grades')) return ['What is my GPA?', 'If I get B in my courses, what is my GPA?'];
   if (path.includes('attendance')) return ['What is my attendance percentage?', 'Which course is near the absence limit?'];
   return ['What is my attendance percentage?', 'What courses should I register for?', 'When is my next lecture?', 'Build a study plan'];
+}
+
+async function actorHistory(actor) {
+  try {
+    if (actor.role === 'student') {
+      return (await recentHistory(actor.id)).map((row) => ({ role: row.role, content: row.content }));
+    }
+    const [rows] = await db.query(
+      'SELECT role, content FROM assistant_messages WHERE user_id = ? ORDER BY id DESC LIMIT 12',
+      [actor.id]
+    );
+    return rows.reverse();
+  } catch {
+    return [];
+  }
+}
+
+async function uiLanguage(actor, explicit) {
+  if (explicit === 'ar' || explicit === 'en') return explicit;
+  try {
+    const [[row]] = await db.query('SELECT preferred_lang FROM users WHERE id = ?', [actor.id]);
+    if (row?.preferred_lang === 'ar' || row?.preferred_lang === 'en') return row.preferred_lang;
+  } catch {
+    /* The UI language is only a default. */
+  }
+  return 'en';
+}
+
+function asksForId(text) {
+  return /student\s*id|رقم جامعي|الرقم الجامعي|معرف الطالب|id الخاص/i.test(String(text || ''));
 }
 
 async function answerActor(actor, message, options = {}) {
@@ -169,35 +201,51 @@ async function answerActor(actor, message, options = {}) {
     const messageId = await insertMessage(actor, 'assistant', result.reply, result.blocks, 'rules');
     return { ...result, message_id: messageId, suggestions: suggestionsFor(actor, options.page), provider: 'rules', engine: 'rules', insights: [] };
   }
+  const history = await actorHistory(actor);
+  const uiLang = await uiLanguage(actor, options.lang);
+  const lang = replyLanguage({ message, history, uiLang });
   const usage = await reserveActor(actor);
   const llm = await completeWithTools({
     message,
+    history,
+    lang,
     tools: toolDefinitions(ALLOWED[actor.role] || []),
   });
   const engine = llm?.ok ? 'llm' : 'rules';
-  const calls = engine === 'llm'
+  let calls = engine === 'llm'
     ? (llm.calls || []).filter((call) => allowed(actor.role, call.name))
     : selectTools(message, actor.role, options.page || {});
+  const ruledLookup = selectTools(message, actor.role, options.page || {}).filter((call) => call.name === 'find_student');
+  if (ruledLookup.length && !calls.some((call) => call.name === 'find_student')) calls = [...ruledLookup, ...calls];
+  calls = calls.map((call) => {
+    if (call.name !== 'find_student' || call.args?.query) return call;
+    return { ...call, args: { ...(call.args || {}), query: extractLookupQuery(message) || message } };
+  });
   const blocks = [];
   const replies = [];
-  if (engine === 'llm' && llm.text) replies.push(llm.text);
+  const modelText = engine === 'llm' ? keepReply(llm.text, lang) : '';
+  let lookedUp = false;
   for (const call of calls) {
     try {
-      const result = await executeTool(actor, call.name, { ...(call.args || {}), message }, {});
+      const result = await executeTool(actor, call.name, { ...(call.args || {}), message, lang }, {});
+      if (call.name === 'find_student') lookedUp = true;
       blocks.push(...(result.blocks || []));
-      if (!llm?.text && result.reply) replies.push(result.reply);
+      if (result.reply) replies.push(result.reply);
     } catch (error) {
-      if (error.code === 'FORBIDDEN') replies.push('That is outside your access.');
+      if (error.code === 'FORBIDDEN') replies.push(lang === 'ar' ? 'ده خارج صلاحياتك.' : 'That is outside your access.');
       else throw error;
     }
   }
-  let reply = replies.filter(Boolean).join('\n');
+  const modelUseful = modelText && !(lookedUp && asksForId(modelText));
+  let reply = lookedUp
+    ? replies.filter(Boolean).join('\n')
+    : [modelUseful ? modelText : '', ...replies].filter(Boolean).join('\n');
   if (!reply && actor.role === 'student') {
     const context = await studentContext(actor.id);
     const ruled = answerFromContext(message, context);
     reply = typeof ruled === 'string' ? ruled : ruled.reply;
   }
-  if (!reply) reply = 'I can help with the records you are allowed to see.';
+  if (!reply) reply = lang === 'ar' ? 'أقدر أساعدك في السجلات المسموح لك تشوفها.' : 'I can help with the records you are allowed to see.';
   await insertMessage(actor, 'user', message, null);
   const messageId = await insertMessage(actor, 'assistant', reply, blocks, engine);
   return {

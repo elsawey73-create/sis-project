@@ -5,7 +5,7 @@ const { answerActor, recentHistory, dailyLimit, suggestionsFor } = require('../s
 const { insightsFor } = require('../services/chat/tools');
 const db = require('../config/db');
 
-router.use(authenticate, authorize('student', 'instructor', 'advisor'));
+router.use(authenticate, authorize('student', 'instructor', 'advisor', 'admin'));
 
 function actor(req) {
   return { id: req.user.id, role: req.user.role };
@@ -82,7 +82,8 @@ async function runTurn(req) {
   const message = String(req.body?.message || '').trim();
   const confirm = req.body?.confirm;
   if (!confirm && (!message || message.length > 500)) throw new HttpError(400, 'MISSING_FIELDS');
-  return answerActor(actor(req), message, { page: pageOf(req.body), confirm });
+  const lang = req.body?.lang === 'ar' || req.body?.lang === 'en' ? req.body.lang : null;
+  return answerActor(actor(req), message, { page: pageOf(req.body), confirm, lang });
 }
 
 async function staffHistory(userId) {

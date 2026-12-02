@@ -365,4 +365,4 @@ function answerFromContext(message, context, now = new Date()) {
   return guess;
 }
 
-module.exports = { answerFromContext, detectIntent, normalizeText, isArabic };
+module.exports = { answerFromContext, detectIntent, normalizeText, isArabic, tokensOf, fuzzyHit };

@@ -1,4 +1,5 @@
 const { detectIntent, normalizeText } = require('./rules');
+const { extractLookupQuery } = require('./lookup');
 
 const ALLOWED = {
   student: [
@@ -6,8 +7,9 @@ const ALLOWED = {
     'get_predictions', 'recommend_courses', 'simulate_gpa', 'create_registration_request',
     'create_reminder', 'generate_study_plan',
   ],
-  instructor: ['list_courses', 'list_at_risk', 'attendance_summary'],
-  advisor: ['list_assigned', 'students_needing_warnings', 'pending_registrations', 'student_plan'],
+  instructor: ['list_courses', 'list_at_risk', 'attendance_summary', 'find_student'],
+  advisor: ['list_assigned', 'students_needing_warnings', 'pending_registrations', 'student_plan', 'find_student'],
+  admin: ['find_student'],
 };
 
 const STUDENT_INTENT = {
@@ -32,6 +34,11 @@ function allowed(role, name) {
 
 function selectTools(message, role = 'student', page = {}) {
   const text = normalizeText(message);
+  if (role === 'instructor' || role === 'advisor' || role === 'admin') {
+    const query = extractLookupQuery(message);
+    if (query) return [{ name: 'find_student', args: { query } }];
+  }
+  if (role === 'admin') return [];
   if (role === 'instructor') {
     const offeringId = page.offeringId || null;
     if (/at risk|atrisk|خطر|معرض/.test(text)) return [{ name: 'list_at_risk', args: { offeringId } }];

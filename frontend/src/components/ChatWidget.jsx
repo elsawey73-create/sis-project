@@ -72,7 +72,7 @@ export default function ChatWidget() {
     return () => { alive = false; };
   }, [open, t, user, location.pathname]);
 
-  if (!user || !['student', 'instructor', 'advisor'].includes(user.role)) return null;
+  if (!user || !['student', 'instructor', 'advisor', 'admin'].includes(user.role)) return null;
 
   async function send(message, confirm) {
     const value = String(message || '').trim().slice(0, LIMIT);
@@ -89,7 +89,7 @@ export default function ChatWidget() {
       const response = await fetch(`${api.defaults.baseURL}/chat/stream`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: value, page, confirm }),
+        body: JSON.stringify({ message: value, page, confirm, lang }),
       });
       if (!response.ok || !response.body) throw new Error('STREAM');
       const reader = response.body.getReader();

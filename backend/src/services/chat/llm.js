@@ -6,6 +6,7 @@ const TOOL_PARAMETERS = {
   properties: {
     offeringId: { type: 'integer', description: 'Course offering id from the current page, if any.' },
     studentId: { type: 'integer', description: 'Assigned student id. Advisors only.' },
+    query: { type: 'string', description: 'Student name in Arabic or English, or the student ID, exactly as the user wrote it. Do not ask for an ID when a name was given.' },
     message: { type: 'string', description: 'The user question, used to read requested grades.' },
     transcript: { type: 'boolean', description: 'Include a transcript download link.' },
     offeringIds: {
@@ -36,6 +37,7 @@ function toolDefinitions(names) {
     students_needing_warnings: 'Assigned students with a low GPA or high risk.',
     pending_registrations: 'Registration requests waiting for this advisor.',
     student_plan: 'Study plan for one assigned student.',
+    find_student: 'Find a student by Arabic or English name, or by student ID, inside the caller\'s own students. Returns one profile (GPA, courses, attendance) or a list of choices when several names match. Call this immediately when the user gives a name or an ID. Never ask the user for an ID if they already gave a name.',
   };
   return names.map((name) => ({
     type: 'function',
@@ -123,17 +125,69 @@ async function postChat(body, fetchImpl) {
   }
 }
 
-async function completeWithTools({ message, tools, fetchImpl = fetch, messages }) {
+function isIdOnly(text) {
+  const value = String(text || '').trim();
+  return /^\d[\d\s-]*$/.test(value);
+}
+
+function replyLanguage({ message, history, uiLang } = {}) {
+  const current = String(message || '').trim();
+  if (/[\u0600-\u06FF]/.test(current)) return 'ar';
+  if (/[A-Za-z]/.test(current) && !isIdOnly(current)) return 'en';
+  if (isIdOnly(current)) {
+    const previous = [...(history || [])].reverse().find((item) => item && item.role === 'user' && !isIdOnly(item.content));
+    if (previous) {
+      if (/[\u0600-\u06FF]/.test(previous.content || '')) return 'ar';
+      if (/[A-Za-z]/.test(previous.content || '')) return 'en';
+    }
+  }
+  return uiLang === 'ar' ? 'ar' : 'en';
+}
+
+function systemPrompt(lang) {
+  const language = lang === 'ar'
+    ? 'REQUIRED LANGUAGE: Arabic. Reply only in Arabic, matching the user (Egyptian Arabic or Modern Standard Arabic). Do not reply in French, English, or any other language.'
+    : 'REQUIRED LANGUAGE: English. Reply only in English. Do not reply in French, Arabic, or any other language.';
+  return [
+    'You are the Ahram Canadian University assistant.',
+    language,
+    'If the latest user message is only digits or a student ID, keep the language of the previous user message.',
+    'Call tools directly. When the user asks for a student by name or ID, call find_student with that name or ID in the query argument.',
+    'Never ask for a student ID when the user already gave a name. If find_student returns several matches, show those choices and do not pick one.',
+    'For greetings and small talk, answer in text and do not call tools. Never invent grades or students.',
+  ].join(' ');
+}
+
+function keepReply(text, lang) {
+  const value = String(text || '').trim();
+  if (!value) return '';
+  if (/\b(bonjour|vous avez|num[eé]ro d|puis-je|souhaitez|indiqu[eé]|[eé]tudiant)\b/i.test(value)) return '';
+  if (lang === 'ar' && !/[\u0600-\u06FF]/.test(value)) return '';
+  if (lang === 'en' && /[\u0600-\u06FF]/.test(value) && !/[A-Za-z]{3,}/.test(value)) return '';
+  return value;
+}
+
+function buildThread({ message, history, lang }) {
+  const thread = [{ role: 'system', content: systemPrompt(lang || 'en') }];
+  for (const item of history || []) {
+    if (!item || (item.role !== 'user' && item.role !== 'assistant')) continue;
+    const content = String(item.content || '').trim();
+    if (!content) continue;
+    thread.push({ role: item.role, content: content.slice(0, 500) });
+  }
+  thread.push({ role: 'user', content: String(message || '') });
+  return thread;
+}
+
+async function completeWithTools({ message, tools, fetchImpl = fetch, messages, history, lang }) {
   const key = process.env.LLM_API_KEY;
   if (!key) return null;
   const model = process.env.LLM_MODEL || 'gpt-4o-mini';
-  const thread = messages || [
-    {
-      role: 'system',
-      content: 'You are the Ahram Canadian University assistant. Reply in the user\'s language. For greetings and small talk, answer in text and do not call tools. Call a tool only when the user asks for their record. Never invent grades or students.',
-    },
-    { role: 'user', content: message },
-  ];
+  const thread = messages || buildThread({
+    message,
+    history,
+    lang: lang || replyLanguage({ message, history }),
+  });
   let last = null;
   for (const body of requestBodies(model, thread, tools)) {
     last = await postChat(body, fetchImpl);
@@ -150,4 +204,7 @@ async function completeWithTools({ message, tools, fetchImpl = fetch, messages }
   return { ok: true, ...read, message: choice };
 }
 
-module.exports = { completeWithTools, toolDefinitions, readChoice, parseArgs, requestBodies };
+module.exports = {
+  completeWithTools, toolDefinitions, readChoice, parseArgs, requestBodies,
+  replyLanguage, systemPrompt, keepReply, buildThread, isIdOnly,
+};

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { simulateGpa, parseHypotheticals } = require('../src/services/chat/simulate');
 const { selectTools, allowed } = require('../src/services/chat/selectTools');
 const { executeTool } = require('../src/services/chat/tools');
+const { decideMatch, extractLookupQuery, rankStudents } = require('../src/services/chat/lookup');
 
 test('a what-if GPA adds the chosen letters on top of earned hours', () => {
   const result = simulateGpa({
@@ -61,6 +62,90 @@ test('an instructor cannot read at-risk students for another doctor course', asy
     () => executeTool({ id: 2, role: 'instructor' }, 'list_at_risk', { offeringId: 5 }, { db }),
     /FORBIDDEN/
   );
+});
+
+test('staff name and id questions call the student lookup', () => {
+  const arabic = selectTools('هاتلي بيانات Ahmed Amr Ibrahim', 'instructor');
+  assert.equal(arabic[0].name, 'find_student');
+  assert.equal(arabic[0].args.query, 'Ahmed Amr Ibrahim');
+  assert.equal(selectTools('51910313', 'advisor')[0].name, 'find_student');
+  assert.equal(selectTools('51910313', 'advisor')[0].args.query, '51910313');
+  assert.equal(selectTools('احمد عمرو ابراهيم', 'admin')[0].name, 'find_student');
+  assert.equal(selectTools('show at-risk students in this course', 'instructor', { offeringId: 5 })[0].name, 'list_at_risk');
+  assert.equal(selectTools('51910313', 'student').length, 0);
+  assert.equal(extractLookupQuery('show at-risk students'), null);
+});
+
+test('a name matches in Arabic or English, and several Ahmeds stay as choices', () => {
+  const rows = [
+    { id: 6, student_code: '51910313', full_name_en: 'Ahmed Amr Ibrahim Ahmed', full_name_ar: 'أحمد عمرو إبراهيم أحمد' },
+    { id: 8, student_code: '20260001', full_name_en: 'Sara Hassan', full_name_ar: 'سارة حسن' },
+    { id: 9, student_code: '20250002', full_name_en: 'Ahmed Mohamed', full_name_ar: 'أحمد محمد' },
+  ];
+  assert.equal(decideMatch(rankStudents('Ahmad Amr Ibrahim', rows)).row.student_code, '51910313');
+  assert.equal(decideMatch(rankStudents('احمد عمرو', rows)).row.student_code, '51910313');
+  assert.equal(decideMatch(rankStudents('51910313', rows)).row.id, 6);
+  assert.equal(decideMatch(rankStudents('Ahmed', rows)).kind, 'many');
+  assert.equal(decideMatch(rankStudents('Sara Hassan', rows)).row.student_code, '20260001');
+});
+
+test('lookup stays inside the caller scope and returns the profile in the user language', async () => {
+  const seen = [];
+  const db = {
+    async query(sql) {
+      const text = String(sql);
+      seen.push(text);
+      if (text.includes('FROM users')) {
+        return [[{
+          id: 6,
+          student_code: '51910313',
+          full_name_en: 'Ahmed Amr Ibrahim Ahmed',
+          full_name_ar: 'أحمد عمرو إبراهيم أحمد',
+          level: 4,
+          department_en: 'Computer Engineering',
+          department_ar: 'هندسة الحاسبات',
+        }]];
+      }
+      if (text.includes('g.points')) {
+        return [[{ enrollment_id: 1, course_id: 1, credit_hours: 3, points: 3.5, letter: 'A-', start_date: '2024-09-01' }]];
+      }
+      if (text.includes('attendance_sessions')) return [[{ code: 'CSE302', total: 10, attended: 8 }]];
+      if (text.includes('FROM enrollments')) return [[{ code: 'CSE302', name_ar: 'خوارزميات', name_en: 'Algorithms', status: 'enrolled' }]];
+      return [[]];
+    },
+  };
+  const result = await executeTool(
+    { id: 2, role: 'instructor' },
+    'find_student',
+    { query: 'Ahmed Amr Ibrahim', lang: 'ar' },
+    { db }
+  );
+  assert.match(seen[0], /instructor_id/);
+  assert.match(result.reply, /51910313/);
+  assert.match(result.reply, /[\u0600-\u06FF]/);
+  assert.equal(result.blocks.some((block) => block.type === 'kpis'), true);
+  assert.equal(result.blocks.some((block) => block.type === 'attendance'), true);
+  const advisorSql = [];
+  await executeTool({ id: 4, role: 'advisor' }, 'find_student', { query: '51910313', lang: 'en' }, {
+    db: {
+      async query(sql) {
+        advisorSql.push(String(sql));
+        if (String(sql).includes('FROM users')) return [[]];
+        return [[]];
+      },
+    },
+  });
+  assert.match(advisorSql[0], /advisor_id/);
+  const adminSql = [];
+  await executeTool({ id: 1, role: 'admin' }, 'find_student', { query: '51910313', lang: 'en' }, {
+    db: {
+      async query(sql) {
+        adminSql.push(String(sql));
+        return [[]];
+      },
+    },
+  });
+  assert.equal(/instructor_id|advisor_id/.test(adminSql[0]), false);
 });
 
 test('an advisor cannot open a study plan for a student they do not advise', async () => {

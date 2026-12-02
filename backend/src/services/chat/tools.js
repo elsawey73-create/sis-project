@@ -7,6 +7,7 @@ const { register } = require('../registration');
 const { notify } = require('../notify');
 const { allowed } = require('./selectTools');
 const { parseHypotheticals, simulateGpa, LETTERS } = require('./simulate');
+const { decideMatch, rankStudents } = require('./lookup');
 
 const MUTATING = new Set(['create_registration_request', 'create_reminder']);
 
@@ -425,6 +426,124 @@ const HANDLERS = {
       type: 'links',
       links: rows.map((row) => ({ to: '/advisor', label: `${row.student_code} · ${row.code}` })),
     }]);
+  },
+
+  async find_student(actor, args, db) {
+    const query = String(args.query || '').trim();
+    const lang = args.lang === 'ar' ? 'ar' : 'en';
+    const say = (ar, en) => (lang === 'ar' ? ar : en);
+    if (!query) {
+      return blockResult(say('اكتب اسم الطالب أو رقمه.', 'Type a student name or ID.'), []);
+    }
+    const scope = actor.role === 'admin'
+      ? ''
+      : actor.role === 'advisor'
+        ? ' AND u.id IN (SELECT student_id FROM advisor_students WHERE advisor_id = ?)'
+        : ' AND u.id IN (SELECT e.student_id FROM enrollments e JOIN course_offerings o ON o.id = e.offering_id WHERE o.instructor_id = ?)';
+    const params = actor.role === 'admin' ? [] : [actor.id];
+    const [candidates] = await db.query(
+      `SELECT u.id, u.full_name_ar, u.full_name_en, st.student_code, st.level,
+              d.name_ar AS department_ar, d.name_en AS department_en
+       FROM users u
+       JOIN students st ON st.user_id = u.id
+       LEFT JOIN departments d ON d.id = st.department_id
+       WHERE u.role = 'student'${scope}
+       ORDER BY st.student_code
+       LIMIT 500`,
+      params
+    );
+    const decision = decideMatch(rankStudents(query, candidates));
+    if (decision.kind === 'none') {
+      return blockResult(say('مفيش طالب بالاسم أو الرقم ده ضمن الطلاب المتاحين ليك.', 'No student with that name or ID is in your list.'), []);
+    }
+    if (decision.kind === 'many') {
+      const lines = decision.rows.map((row) => `${row.student_code} ${lang === 'ar' ? (row.full_name_ar || row.full_name_en) : (row.full_name_en || row.full_name_ar)}`);
+      return blockResult(
+        say(`لقيت أكتر من طالب. اختار واحد:\n${lines.join('\n')}`, `Several students match. Choose one:\n${lines.join('\n')}`),
+        [{
+          type: 'courses',
+          courses: decision.rows.map((row) => ({
+            code: row.student_code,
+            name_ar: row.full_name_ar,
+            name_en: row.full_name_en,
+            letter: null,
+            risk: null,
+            reasons: [],
+          })),
+        }]
+      );
+    }
+    const student = decision.row;
+    const standing = await getStanding(db, student.id);
+    const [courses] = await db.query(
+      `SELECT c.code, c.name_ar, c.name_en, e.status
+       FROM enrollments e
+       JOIN course_offerings o ON o.id = e.offering_id
+       JOIN courses c ON c.id = o.course_id
+       JOIN semesters s ON s.id = o.semester_id
+       WHERE e.student_id = ? AND e.status IN ('enrolled','completed','failed')
+       ORDER BY s.is_current DESC, s.start_date DESC, c.code
+       LIMIT 12`,
+      [student.id]
+    );
+    const [attendance] = await db.query(
+      `SELECT c.code,
+              SUM(sess.status = 'closed') AS total,
+              SUM(sess.status = 'closed' AND ar.student_id IS NOT NULL) AS attended
+       FROM enrollments e
+       JOIN course_offerings o ON o.id = e.offering_id
+       JOIN courses c ON c.id = o.course_id
+       JOIN semesters s ON s.id = o.semester_id AND s.is_current = 1
+       JOIN attendance_sessions sess ON sess.offering_id = o.id
+       LEFT JOIN attendance_records ar ON ar.session_id = sess.id AND ar.student_id = e.student_id
+       WHERE e.student_id = ? AND e.status = 'enrolled'
+       GROUP BY c.code`,
+      [student.id]
+    );
+    const totals = attendance.reduce((sum, row) => ({
+      total: sum.total + (Number(row.total) || 0),
+      attended: sum.attended + (Number(row.attended) || 0),
+    }), { total: 0, attended: 0 });
+    const attendancePct = totals.total ? Math.round((totals.attended / totals.total) * 1000) / 10 : null;
+    const name = lang === 'ar' ? (student.full_name_ar || student.full_name_en) : (student.full_name_en || student.full_name_ar);
+    const dept = lang === 'ar' ? (student.department_ar || student.department_en) : (student.department_en || student.department_ar);
+    const gpa = standing.cgpa ?? '—';
+    const earned = standing.credits_earned ?? 0;
+    const reply = say(
+      `بيانات ${name} (${student.student_code})${dept ? `، ${dept}` : ''}${student.level ? `، المستوى ${student.level}` : ''}. المعدل ${gpa}، الساعات المنجزة ${earned} من 174${attendancePct == null ? '' : `، الحضور ${attendancePct}%`}.`,
+      `${name} (${student.student_code})${dept ? `, ${dept}` : ''}${student.level ? `, level ${student.level}` : ''}. GPA ${gpa}, ${earned} of 174 credits earned${attendancePct == null ? '' : `, attendance ${attendancePct}%`}.`
+    );
+    return blockResult(reply, [
+      {
+        type: 'kpis',
+        cgpa: standing.cgpa ?? null,
+        earned,
+        required: 174,
+        remaining: Math.max(0, 174 - Number(earned || 0)),
+        attendancePct,
+      },
+      {
+        type: 'courses',
+        courses: courses.map((course) => ({
+          code: course.code,
+          name_ar: course.name_ar,
+          name_en: course.name_en,
+          letter: course.status,
+          risk: null,
+          reasons: [],
+        })),
+      },
+      {
+        type: 'attendance',
+        courses: attendance.map((row) => ({
+          code: row.code,
+          pct: Number(row.total) ? Math.round((Number(row.attended) / Number(row.total)) * 1000) / 10 : null,
+          absentPct: null,
+          limitPct: null,
+          near: false,
+        })),
+      },
+    ]);
   },
 
   async student_plan(actor, args, db) {
