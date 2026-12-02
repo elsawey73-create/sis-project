@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +32,32 @@ export default function ChatWidget() {
   const [suggestions, setSuggestions] = useState([]);
   const [insights, setInsights] = useState([]);
   const [votes, setVotes] = useState({});
+  const logRef = useRef(null);
   const page = pageContext(location.pathname);
+
+  useEffect(() => {
+    const node = logRef.current;
+    if (!node) return;
+    node.scrollTop = node.scrollHeight;
+  }, [messages, typing, open, insights]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+    const apply = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      document.documentElement.style.setProperty('--kb', `${Math.round(inset)}px`);
+    };
+    apply();
+    viewport.addEventListener('resize', apply);
+    viewport.addEventListener('scroll', apply);
+    return () => {
+      viewport.removeEventListener('resize', apply);
+      viewport.removeEventListener('scroll', apply);
+      document.documentElement.style.setProperty('--kb', '0px');
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || !user) return undefined;
@@ -138,13 +163,13 @@ export default function ChatWidget() {
             <button type="button" className="b b-ghost" onClick={() => setOpen(false)}>{t('native.close')}</button>
           </div>
           {remaining != null && <p className="muted small">{t('chat.remaining')}: {remaining}</p>}
-          {insights.length > 0 && (
-            <div className="asst-card">
-              <strong>{t('asst.insights')}</strong>
-              {insights.map((item) => <p key={(item.code || '') + (item.kind || item.text)}>{item.text || (item.kind === 'absence' ? `${item.code} ${t('asst.near')}` : `${item.code} ${t('pred.high')} ${item.letter || ''}`)}</p>)}
-            </div>
-          )}
-          <div className="chat-log">
+          <div className="chat-log" ref={logRef}>
+            {insights.length > 0 && (
+              <div className="asst-card">
+                <strong>{t('asst.insights')}</strong>
+                {insights.map((item) => <p key={(item.code || '') + (item.kind || item.text)}>{item.text || (item.kind === 'absence' ? `${item.code} ${t('asst.near')}` : `${item.code} ${t('pred.high')} ${item.letter || ''}`)}</p>)}
+              </div>
+            )}
             {messages.length === 0 && <p className="muted small">{t('chat.empty')}</p>}
             {messages.map((item, index) => (
               <div key={item.id || `${item.role}-${index}`} className={`chat-row${item.role === 'user' ? ' is-user' : ''}`}>
@@ -163,20 +188,22 @@ export default function ChatWidget() {
             ))}
             {typing && <p className="muted small">{t('asst.typing')}</p>}
           </div>
-          {error && <p className="error">{error}</p>}
-          <div className="chat-chips">
-            {chips.map((item) => (
-              <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
-            ))}
-          </div>
-          <form className="row" onSubmit={(event) => { event.preventDefault(); send(text); }}>
-            <input maxLength={LIMIT} value={text} onChange={(event) => setText(event.target.value.slice(0, LIMIT))} placeholder={t('chat.placeholder')} aria-label={t('nav.chat')} />
-            <button type="button" className="b b-ghost" onClick={listen} aria-label={t('asst.voice')}>{t('asst.voice')}</button>
-            <button className="b b-primary" disabled={busy || !text.trim()}>{t('chat.send')}</button>
-          </form>
-          <div className="chat-meta">
-            <span>{t('chat.disclaimer')}</span>
-            <span>{text.length}/{LIMIT}</span>
+          <div className="chat-composer">
+            {error && <p className="error">{error}</p>}
+            <div className="chat-chips">
+              {chips.map((item) => (
+                <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
+              ))}
+            </div>
+            <form className="row" onSubmit={(event) => { event.preventDefault(); send(text); }}>
+              <input maxLength={LIMIT} value={text} onChange={(event) => setText(event.target.value.slice(0, LIMIT))} placeholder={t('chat.placeholder')} aria-label={t('nav.chat')} />
+              <button type="button" className="b b-ghost" onClick={listen} aria-label={t('asst.voice')}>{t('asst.voice')}</button>
+              <button className="b b-primary" disabled={busy || !text.trim()}>{t('chat.send')}</button>
+            </form>
+            <div className="chat-meta">
+              <span>{t('chat.disclaimer')}</span>
+              <span>{text.length}/{LIMIT}</span>
+            </div>
           </div>
         </section>
       )}

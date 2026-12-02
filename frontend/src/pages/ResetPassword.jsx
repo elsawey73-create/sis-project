@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
-import Brand from '../components/Brand';
-import LanguageSwitcher from '../components/LanguageSwitcher';
-import ThemeSwitcher from '../components/ThemeSwitcher';
+import AuthFrame from '../components/AuthFrame';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -48,62 +46,44 @@ export default function ResetPassword() {
   const errorText = errorCode === 'missing' ? t('reset.missingToken') : errorCode ? t('error.' + errorCode) : '';
 
   return (
-    <div className="center">
-      <form className="card login-card" onSubmit={handleSubmit}>
-        <div className="login-top">
-          <ThemeSwitcher />
-          <LanguageSwitcher />
+    <AuthFrame
+      title={t('reset.setTitle')}
+      onSubmit={handleSubmit}
+      footer={!done ? <p className="auth-footer"><Link to="/forgot-password">{t('reset.requestTitle')}</Link></p> : null}
+    >
+      {done ? (
+        <div className="alert alert-success">
+          <p className="m0">{t('reset.done')}</p>
+          <Link className="btn reset-login-link" to="/login">{t('reset.signIn')}</Link>
         </div>
-
-        <div className="login-head">
-          <Brand large />
-        </div>
-
-        <h2 className="login-title">{t('reset.setTitle')}</h2>
-
-        {done ? (
-          <div className="alert alert-success">
-            <p className="m0">{t('reset.done')}</p>
-            <Link className="btn reset-login-link" to="/login">{t('reset.signIn')}</Link>
-          </div>
-        ) : (
-          <>
-            <label htmlFor="new-password">{t('reset.newPassword')}</label>
-            <input
-              id="new-password"
-              type="password"
-              dir="ltr"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-
-            <label htmlFor="confirm-password">{t('reset.confirmPassword')}</label>
-            <input
-              id="confirm-password"
-              type="password"
-              dir="ltr"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              required
-            />
-
-            {errorText && <div className="error">{errorText}</div>}
-
-            <button className="btn" disabled={submitting || !token}>
-              {submitting ? t('reset.setting') : t('reset.setSubmit')}
-            </button>
-          </>
-        )}
-
-        {!done && (
-          <p className="center-text">
-            <Link to="/forgot-password">{t('reset.requestTitle')}</Link>
-          </p>
-        )}
-      </form>
-    </div>
+      ) : (
+        <>
+          <label htmlFor="new-password">{t('reset.newPassword')}</label>
+          <input
+            id="new-password"
+            type="password"
+            dir="ltr"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <label htmlFor="confirm-password">{t('reset.confirmPassword')}</label>
+          <input
+            id="confirm-password"
+            type="password"
+            dir="ltr"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            required
+          />
+          {errorText && <div className="error">{errorText}</div>}
+          <button className="btn" disabled={submitting || !token}>
+            {submitting ? t('reset.setting') : t('reset.setSubmit')}
+          </button>
+        </>
+      )}
+    </AuthFrame>
   );
 }
