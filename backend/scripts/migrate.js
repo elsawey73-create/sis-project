@@ -140,6 +140,8 @@ async function patchAcu(conn) {
   await addColumn(conn, 'semesters', 'drop_end', 'DATE NULL');
   await addColumn(conn, 'courses', 'grade_weights', 'VARCHAR(200) NULL');
   await addColumn(conn, 'enrollments', 'deprived', 'TINYINT(1) NOT NULL DEFAULT 0');
+  await addColumn(conn, 'students', 'phone', 'VARCHAR(40) NULL');
+  await addColumn(conn, 'students', 'national_id', 'VARCHAR(40) NULL');
   const [[roleCol]] = await conn.query(
     `SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
