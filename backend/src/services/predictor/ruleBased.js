@@ -36,6 +36,7 @@ function predictCourse(course, cgpa) {
   const history = historyRate(cgpa);
   let rate = observed == null ? (history == null ? 0.7 : history) : observed;
   if (observed != null && history != null) rate = observed * 0.7 + history * 0.3;
+  const reasons = [];
   if (course.quizScore != null && Number.isFinite(Number(course.quizScore))) {
     rate = rate * 0.75 + (Number(course.quizScore) / 100) * 0.25;
     if (Number(course.quizScore) < 50) reasons.push('low_quizzes');
@@ -45,7 +46,6 @@ function predictCourse(course, cgpa) {
     if (Number(course.assignmentScore) < 50) reasons.push('low_assignments');
   }
 
-  const reasons = [];
   const attendance = course.attendance || { totalSessions: 0, absentPct: 0, limitPct: 25 };
   if (attendance.totalSessions > 0 && attendance.absentPct > attendance.limitPct) {
     rate -= 0.15;

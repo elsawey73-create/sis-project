@@ -30,9 +30,12 @@ export default function AdminHome() {
     absence_limit_pct: settings.data?.absence_limit_pct ?? '',
   };
   const marks = Number(data.attendance_marks) || 0;
-  const rate = data.enrollments && data.closed_sessions
-    ? Math.round((marks / (Number(data.enrollments) * Number(data.closed_sessions))) * 1000) / 10
-    : null;
+  const possible = Number(data.attendance_possible) || 0;
+  const rate = possible
+    ? Math.round((marks / possible) * 1000) / 10
+    : data.enrollments && data.closed_sessions
+      ? Math.round((marks / (Number(data.enrollments) * Number(data.closed_sessions))) * 1000) / 10
+      : null;
   const name = pick(user?.full_name_ar, user?.full_name_en);
   const first = givenName(name);
   const semester = data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '';

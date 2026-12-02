@@ -39,6 +39,13 @@ router.get('/stats', async (req, res) => {
        WHERE s.status = 'closed' AND o.semester_id = ?`,
       [sid]
     ),
+    attendance_possible: await one(
+      `SELECT COUNT(*) AS n FROM enrollments e
+       JOIN course_offerings o ON o.id = e.offering_id AND o.semester_id = ?
+       JOIN attendance_sessions s ON s.offering_id = o.id AND s.status = 'closed'
+       WHERE ${occupying('e.status')}`,
+      [sid]
+    ),
     published_grades: await one(
       `SELECT COUNT(*) AS n FROM grades g JOIN enrollments e ON e.id = g.enrollment_id
        JOIN course_offerings o ON o.id = e.offering_id WHERE g.published = 1 AND o.semester_id = ?`,

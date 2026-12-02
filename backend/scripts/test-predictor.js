@@ -44,6 +44,20 @@ test('a student with solid marks and attendance is predicted to pass', () => {
   assert.equal(result.graduation.expectedDate > '2026-06-01', true);
 });
 
+test('a low quiz score is a reason and does not throw', () => {
+  const result = predictFromSnapshot({
+    cgpa: 3,
+    creditsEarned: 30,
+    priorTermCount: 2,
+    priorTermCredits: 30,
+    currentCredits: 6,
+    termEnd: '2026-06-01',
+    courses: [course({ quizScore: 40, assignmentScore: 42 })],
+  });
+  assert.ok(result.courses[0].reasons.includes('low_quizzes'));
+  assert.ok(result.courses[0].reasons.includes('low_assignments'));
+});
+
 test('low coursework and absence over the limit is high risk', () => {
   const result = predictFromSnapshot({
     cgpa: 2.1,
