@@ -3,7 +3,7 @@ const { HttpError } = require('../../utils/errors');
 const { predictForStudent } = require('../predictor');
 const { planFor } = require('../advisor');
 const { answerFromContext } = require('./rules');
-const { completeWithTools } = require('./llm');
+const { completeWithTools, toolDefinitions } = require('./llm');
 const { selectTools, ALLOWED, allowed } = require('./selectTools');
 const { executeTool, insightsFor } = require('./tools');
 
@@ -113,8 +113,8 @@ async function reserveActor(actor) {
   }
 }
 
-async function insertMessage(actor, role, content, blocks) {
-  const payload = blocks ? JSON.stringify(blocks) : null;
+async function insertMessage(actor, role, content, blocks, engine) {
+  const payload = role === 'assistant' ? JSON.stringify({ blocks: blocks || [], engine: engine || null }) : null;
   if (actor.role === 'student') {
     try {
       const [created] = await db.query(
@@ -156,24 +156,26 @@ function suggestionsFor(actor, page = {}) {
 async function answerActor(actor, message, options = {}) {
   if (options.confirm?.tool) {
     const result = await executeTool(actor, options.confirm.tool, options.confirm.args || {}, { confirmed: true });
-    const messageId = await insertMessage(actor, 'assistant', result.reply, result.blocks);
-    return { ...result, message_id: messageId, suggestions: suggestionsFor(actor, options.page), provider: 'tools', insights: [] };
+    const messageId = await insertMessage(actor, 'assistant', result.reply, result.blocks, 'rules');
+    return { ...result, message_id: messageId, suggestions: suggestionsFor(actor, options.page), provider: 'rules', engine: 'rules', insights: [] };
   }
   const usage = await reserveActor(actor);
-  const toolDefs = (ALLOWED[actor.role] || []).map((name) => ({
-    type: 'function',
-    function: { name, description: name, parameters: { type: 'object', properties: {} } },
-  }));
-  const llm = await completeWithTools({ message, tools: toolDefs });
-  const calls = llm?.calls?.length ? llm.calls.filter((call) => allowed(actor.role, call.name)) : selectTools(message, actor.role, options.page || {});
+  const llm = await completeWithTools({
+    message,
+    tools: toolDefinitions(ALLOWED[actor.role] || []),
+  });
+  const engine = llm?.ok ? 'llm' : 'rules';
+  const calls = engine === 'llm'
+    ? (llm.calls || []).filter((call) => allowed(actor.role, call.name))
+    : selectTools(message, actor.role, options.page || {});
   const blocks = [];
   const replies = [];
-  if (llm?.text) replies.push(llm.text);
+  if (engine === 'llm' && llm.text) replies.push(llm.text);
   for (const call of calls) {
     try {
       const result = await executeTool(actor, call.name, { ...(call.args || {}), message }, {});
       blocks.push(...(result.blocks || []));
-      if (result.reply) replies.push(result.reply);
+      if (!llm?.text && result.reply) replies.push(result.reply);
     } catch (error) {
       if (error.code === 'FORBIDDEN') replies.push('That is outside your access.');
       else throw error;
@@ -187,14 +189,15 @@ async function answerActor(actor, message, options = {}) {
   }
   if (!reply) reply = 'I can help with the records you are allowed to see.';
   await insertMessage(actor, 'user', message, null);
-  const messageId = await insertMessage(actor, 'assistant', reply, blocks);
+  const messageId = await insertMessage(actor, 'assistant', reply, blocks, engine);
   return {
     reply,
     blocks,
     message_id: messageId,
     suggestions: suggestionsFor(actor, options.page),
     insights: await insightsFor(actor),
-    provider: llm ? 'llm' : 'rules',
+    provider: engine,
+    engine,
     ...usage,
   };
 }

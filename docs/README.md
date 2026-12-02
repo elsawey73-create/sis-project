@@ -61,7 +61,7 @@ Local accounts after a fresh seed:
 
 Student checks: home dashboard, study plan, GPA tracker, exam schedule, assignments, and the chat button (next lecture, remaining hours, attendance percentage, what to register). Advisor `A1001` sees assigned students, recommendations, and pending registrations. Doctor `D1001` opens CS101 for the attendance gauge and at-risk list. Admin opens Rooms and assigns a student to an advisor.
 
-No new environment variables. The assistant still uses `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`, and `CHAT_DAILY_LIMIT`. With a key, the model chooses tools. Without a key, the same tools run from the local rules and the chat renders cards, gauges, and confirmation buttons. Registration and reminders wait for an explicit confirm. Instructors and advisors have their own tools, limited to their courses or assigned students.
+No new environment variables. The assistant still uses `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`, and `CHAT_DAILY_LIMIT`. With a key, the model chooses tools. Without a key, the same tools run from the local rules and the chat renders cards, gauges, and confirmation buttons. Each reply is marked `engine: "llm"` or `engine: "rules"`. From `backend/`, `npm run llm:check` calls the configured model once and prints the provider error if the call fails. Registration and reminders wait for an explicit confirm. Instructors and advisors have their own tools, limited to their courses or assigned students.
 
 ## How it is put together
 

@@ -58,9 +58,12 @@ function selectTools(message, role = 'student', page = {}) {
   }
   if (/exam|امتحان|اختبار/.test(text)) return [{ name: 'get_exams', args: {} }];
   const detected = detectIntent(message);
-  let name = STUDENT_INTENT[detected.intent] || 'get_profile';
-  if (detected.intent === 'unknown' && String(page.path || '').includes('grades')) name = 'get_grades';
-  if (detected.intent === 'unknown' && String(page.path || '').includes('attendance')) name = 'get_attendance';
+  if (['greeting', 'thanks', 'help'].includes(detected.intent)) return [];
+  let name = STUDENT_INTENT[detected.intent];
+  const path = String(page.path || '');
+  if (!name && detected.intent === 'unknown' && path.includes('grades')) name = 'get_grades';
+  if (!name && detected.intent === 'unknown' && path.includes('attendance')) name = 'get_attendance';
+  if (!name) return [];
   return [{ name, args: { message } }];
 }
 

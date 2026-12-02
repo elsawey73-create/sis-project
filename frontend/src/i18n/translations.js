@@ -540,6 +540,8 @@ export const translations = {
     'asst.typing': 'بيكتب…',
     'asst.voice': 'صوت',
     'asst.noVoice': 'المتصفح مش بيدعم الصوت',
+    'asst.ai': 'ذكاء اصطناعي',
+    'asst.basic': 'وضع بسيط',
   },
 
   en: {
@@ -1082,5 +1084,7 @@ export const translations = {
     'asst.typing': 'Typing…',
     'asst.voice': 'Voice',
     'asst.noVoice': 'This browser cannot use voice input',
+    'asst.ai': 'AI',
+    'asst.basic': 'Basic mode',
   },
 };

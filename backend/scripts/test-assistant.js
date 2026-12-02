@@ -20,6 +20,12 @@ test('hypothetical letters are read in English and Arabic phrasing', () => {
   assert.equal(parseHypotheticals('لو جبت A في CS101', ['CS101']).CS101, 'A');
 });
 
+test('a greeting does not load the GPA card', () => {
+  assert.deepEqual(selectTools('hi', 'student'), []);
+  assert.deepEqual(selectTools('hello', 'student'), []);
+  assert.deepEqual(selectTools('ازيك', 'student'), []);
+});
+
 test('rules pick the same tools the assistant renders', () => {
   assert.equal(selectTools('what courses should I register for', 'student')[0].name, 'recommend_courses');
   assert.equal(selectTools('what is my attendance percentage', 'student')[0].name, 'get_attendance');

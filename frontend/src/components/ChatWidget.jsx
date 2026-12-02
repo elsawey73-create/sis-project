@@ -118,7 +118,7 @@ export default function ChatWidget() {
             setSuggestions(event.suggestions || []);
             setInsights(event.insights || []);
             setMessages((current) => current.map((item, index) => index === current.length - 1
-              ? { role: 'assistant', content: event.reply || assembled, blocks: event.blocks || [], id: event.message_id }
+              ? { role: 'assistant', content: event.reply || assembled, blocks: event.blocks || [], id: event.message_id, engine: event.engine }
               : item));
           }
         }
@@ -175,6 +175,9 @@ export default function ChatWidget() {
               <div key={item.id || `${item.role}-${index}`} className={`chat-row${item.role === 'user' ? ' is-user' : ''}`}>
                 {item.role !== 'user' && <span className="chat-avatar" aria-hidden="true">U</span>}
                 <div>
+                  {item.role === 'assistant' && item.engine && (
+                    <span className="asst-engine">{item.engine === 'llm' ? t('asst.ai') : t('asst.basic')}</span>
+                  )}
                   {item.role === 'assistant' ? <MarkdownText text={item.content} /> : <p className="chat-bubble is-user">{item.content}</p>}
                   {item.role === 'assistant' && <AssistantBlocks blocks={item.blocks} onConfirm={(block) => send(t('asst.confirm'), { tool: block.tool, args: block.args })} />}
                   {item.role === 'assistant' && item.id && (

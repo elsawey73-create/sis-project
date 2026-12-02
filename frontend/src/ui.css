@@ -366,6 +366,7 @@ select.v3-chip { font: inherit; cursor: pointer; }
 .asst-kpis strong, .asst-kpi { font-size: 20px; }
 .asst-line { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 6px; }
 .asst-blocks .v3-gauge { width: 110px; }
+.asst-engine { display: inline-block; margin-bottom: 4px; font-size: 11px; font-weight: 700; color: #1D4ED8; }
 
 .center:has(.login-card) { background: var(--color-bg); }
 .login-card { border-radius: 20px; box-shadow: var(--shadow-md); }

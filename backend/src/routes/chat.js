@@ -22,7 +22,7 @@ function pageOf(body) {
 
 router.get('/history', async (req, res) => {
   const messages = req.user.role === 'student'
-    ? (await recentHistory(req.user.id)).map((row) => ({ ...row, blocks: parseBlocks(row.payload_json) }))
+    ? (await recentHistory(req.user.id)).map((row) => ({ ...row, ...unpack(row.payload_json) }))
     : await staffHistory(req.user.id);
   const usageSql = req.user.role === 'student'
     ? 'SELECT message_count FROM chat_usage WHERE student_id = ? AND usage_date = CURDATE()'
@@ -91,12 +91,18 @@ async function staffHistory(userId) {
      WHERE user_id = ? ORDER BY id DESC LIMIT 30`,
     [userId]
   );
-  return rows.reverse().map((row) => ({ ...row, blocks: parseBlocks(row.payload_json) }));
+  return rows.reverse().map((row) => ({ ...row, ...unpack(row.payload_json) }));
 }
 
-function parseBlocks(value) {
-  if (!value) return [];
-  try { return JSON.parse(value); } catch { return []; }
+function unpack(value) {
+  if (!value) return { blocks: [] };
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return { blocks: parsed };
+    return { blocks: parsed.blocks || [], engine: parsed.engine || undefined };
+  } catch {
+    return { blocks: [] };
+  }
 }
 
 module.exports = router;
