@@ -6,6 +6,7 @@ const PREFERENCE_TYPES = [
   'announcement',
   'exam_reminder',
   'registration_open',
+  'academic_warning',
 ];
 
 async function allows(q, userId, type) {

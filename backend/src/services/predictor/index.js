@@ -38,6 +38,7 @@ async function loadSnapshot(studentId) {
     [studentId]
   );
   const attendance = await attendanceByOffering(studentId, courses.map((row) => row.offering_id));
+  const extras = await scoreMaps(studentId);
   const [[history]] = await db.query(
     `SELECT COUNT(DISTINCT o.semester_id) AS terms, COALESCE(SUM(c.credit_hours), 0) AS credits
      FROM enrollments e
@@ -90,9 +91,35 @@ async function loadSnapshot(studentId) {
           absentPct,
           limitPct: row.absence_limit_pct == null ? absenceDefault : Number(row.absence_limit_pct),
         },
+        quizScore: extras.quiz.get(Number(row.offering_id)) ?? null,
+        assignmentScore: extras.work.get(Number(row.offering_id)) ?? null,
       };
     }),
   };
+}
+
+async function scoreMaps(studentId) {
+  const quiz = new Map();
+  const work = new Map();
+  try {
+    const [quizzes] = await db.query(
+      `SELECT q.offering_id, AVG(a.score) AS score
+       FROM quiz_attempts a JOIN quizzes q ON q.id = a.quiz_id
+       WHERE a.student_id = ? GROUP BY q.offering_id`,
+      [studentId]
+    );
+    quizzes.forEach((row) => quiz.set(Number(row.offering_id), Number(row.score)));
+    const [workRows] = await db.query(
+      `SELECT asg.offering_id, AVG(sub.grade) AS score
+       FROM assignment_submissions sub JOIN assignments asg ON asg.id = sub.assignment_id
+       WHERE sub.student_id = ? AND sub.grade IS NOT NULL GROUP BY asg.offering_id`,
+      [studentId]
+    );
+    workRows.forEach((row) => work.set(Number(row.offering_id), Number(row.score)));
+  } catch (err) {
+    if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+  }
+  return { quiz, work };
 }
 
 async function predictForStudent(studentId) {

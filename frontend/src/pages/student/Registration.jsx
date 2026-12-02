@@ -111,6 +111,7 @@ export default function Registration() {
                       <td data-label={t('col.credits')}>{c.credit_hours}</td>
                       <td className="small" data-label={t('col.schedule')}>{meetingsText(c)}</td>
                       <td data-label="">
+                        {c.approval === 'pending' && <Tag kind="warn">{t('portal.pending')}</Tag>}
                         {c.status === 'enrolled'
                           ? <button className="btn-small" disabled={busy || !open} onClick={() => act(() => api.delete(`/enrollments/${c.enrollment_id}`), 'reg.dropped')}>{t('reg.drop')}</button>
                           : <Tag kind={c.status === 'failed' ? 'err' : 'info'}>{t(c.status === 'failed' ? 'reg.failed' : 'reg.completed')}</Tag>}

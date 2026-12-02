@@ -9,12 +9,14 @@ export default function StudentHome() {
   const { user } = useAuth();
   const { pick } = useLanguage();
   const summary = useFetch('/student/summary');
+  const dashboard = useFetch('/student/dashboard');
   const student = user.student;
   const overview = {
     name: pick(user.full_name_ar, user.full_name_en),
     studentCode: student?.student_code,
     department: pick(student?.department_ar, student?.department_en),
     summary,
+    dashboard,
   };
 
   if (isNativeApp()) return <StudentHomeNative {...overview} />;

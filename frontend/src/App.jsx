@@ -21,6 +21,9 @@ import Grades from './pages/student/Grades';
 import Transcript from './pages/student/Transcript';
 import Attendance from './pages/student/Attendance';
 import Predictions from './pages/student/Predictions';
+import { CourseworkPage, ExamSchedule, GpaTracker, StudyPlan } from './pages/student/Portals';
+import AdvisorHome, { AdvisorStudent } from './pages/advisor/AdvisorHome';
+import Rooms from './pages/admin/Rooms';
 import Attend from './pages/student/Attend';
 import DoctorHome from './pages/doctor/DoctorHome';
 import OfferingRoster from './pages/doctor/OfferingRoster';
@@ -83,6 +86,10 @@ export default function App() {
                 <Route path="/student/transcript" element={<Transcript />} />
                 <Route path="/student/attendance" element={<Attendance />} />
                 <Route path="/student/predictions" element={<Predictions />} />
+                <Route path="/student/plan" element={<StudyPlan />} />
+                <Route path="/student/gpa" element={<GpaTracker />} />
+                <Route path="/student/exams" element={<ExamSchedule />} />
+                <Route path="/student/work" element={<CourseworkPage />} />
                 <Route path="/attend" element={<Attend />} />
               </Route>
             </Route>
@@ -95,12 +102,20 @@ export default function App() {
               </Route>
             </Route>
 
+            <Route element={<ProtectedRoute roles={['advisor']} />}>
+              <Route element={<Layout />}>
+                <Route path="/advisor" element={<AdvisorHome />} />
+                <Route path="/advisor/students/:id" element={<AdvisorStudent />} />
+              </Route>
+            </Route>
+
             <Route element={<ProtectedRoute roles={['admin']} />}>
               <Route element={<Layout />}>
                 <Route path="/admin" element={<AdminHome />} />
                 <Route path="/admin/catalog" element={<AdminCatalog />} />
                 <Route path="/admin/offerings" element={<AdminOfferings />} />
                 <Route path="/admin/users" element={<AdminUsers />} />
+                <Route path="/admin/rooms" element={<Rooms />} />
               </Route>
             </Route>
 

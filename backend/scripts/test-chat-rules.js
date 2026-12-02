@@ -91,6 +91,14 @@ test('egyptian, msa, english, and franco questions map to the right intent', () 
     ['thanks', 'thanks'],
     ['ساعدني', 'help'],
     ['help', 'help'],
+    ['امتى المحاضرة الجاية', 'next'],
+    ['when is my next lecture', 'next'],
+    ['نسبة الحضور كام', 'attendance_pct'],
+    ['what is my attendance percentage', 'attendance_pct'],
+    ['اسجل ايه الترم الجاي', 'recommend'],
+    ['what courses should I register for', 'recommend'],
+    ['how many credit hours remaining', 'graduation'],
+    ['فاضللي كام ساعة', 'graduation'],
   ];
   for (const [phrase, intent] of cases) {
     assert.equal(intentOf(phrase), intent, phrase);

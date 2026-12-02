@@ -17,13 +17,17 @@ const links = {
     ['/student', 'nav.home', true], ['/student/registration', 'nav.registration'], ['/student/schedule', 'nav.schedule'],
     ['/student/grades', 'nav.grades'], ['/student/transcript', 'nav.transcript'], ['/student/attendance', 'nav.attendance'],
     ['/student/predictions', 'nav.predictions'],
+    ['/student/plan', 'portal.plan'], ['/student/gpa', 'portal.gpa'],
+    ['/student/exams', 'portal.exams'], ['/student/work', 'portal.work'],
     ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar'],
   ],
   instructor: [['/doctor', 'nav.myCourses', true], ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar']],
   admin: [
     ['/admin', 'nav.dashboard', true], ['/admin/catalog', 'nav.manageCatalog'], ['/admin/offerings', 'nav.offerings'],
-    ['/admin/users', 'nav.users'], ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar'],
+    ['/admin/users', 'nav.users'], ['/admin/rooms', 'portal.rooms'],
+    ['/catalog', 'nav.catalog'], ['/calendar', 'nav.calendar'],
   ],
+  advisor: [['/advisor', 'portal.advisor', true]],
 };
 
 function NavItems({ items, onNavigate }) {

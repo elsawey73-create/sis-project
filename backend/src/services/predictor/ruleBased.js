@@ -36,6 +36,14 @@ function predictCourse(course, cgpa) {
   const history = historyRate(cgpa);
   let rate = observed == null ? (history == null ? 0.7 : history) : observed;
   if (observed != null && history != null) rate = observed * 0.7 + history * 0.3;
+  if (course.quizScore != null && Number.isFinite(Number(course.quizScore))) {
+    rate = rate * 0.75 + (Number(course.quizScore) / 100) * 0.25;
+    if (Number(course.quizScore) < 50) reasons.push('low_quizzes');
+  }
+  if (course.assignmentScore != null && Number.isFinite(Number(course.assignmentScore))) {
+    rate = rate * 0.8 + (Number(course.assignmentScore) / 100) * 0.2;
+    if (Number(course.assignmentScore) < 50) reasons.push('low_assignments');
+  }
 
   const reasons = [];
   const attendance = course.attendance || { totalSessions: 0, absentPct: 0, limitPct: 25 };
@@ -76,7 +84,7 @@ function predictCourse(course, cgpa) {
 
   let risk = 'low';
   if (projected < 60 || reasons.includes('exceeded_absence_limit')) risk = 'high';
-  else if (projected < 70 || reasons.includes('near_absence_limit') || reasons.includes('low_coursework')) risk = 'medium';
+  else if (projected < 70 || reasons.includes('near_absence_limit') || reasons.includes('low_coursework') || reasons.includes('low_quizzes') || reasons.includes('low_assignments')) risk = 'medium';
 
   let confidence = 'low';
   if (coverage >= 0.5 && attendance.totalSessions > 0) confidence = 'high';

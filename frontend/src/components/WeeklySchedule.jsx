@@ -18,7 +18,7 @@ export default function WeeklySchedule({ items }) {
               <div key={idx} className={`slot ${courseColorClass(i)}`}>
                 <strong>{i.code}</strong>
                 <div className="small">{pick(i.name_ar, i.name_en)}</div>
-                <div className="small">{hhmm(i.start_time)}–{hhmm(i.end_time)} · {i.room}</div>
+                <div className="small">{hhmm(i.start_time)}–{hhmm(i.end_time)} · {i.room}{i.building ? ` · ${i.building}` : ''}{i.floor_label ? ` ${i.floor_label}` : ''}</div>
                 <div className="small muted">{t('type.' + i.type)}</div>
               </div>
             ))}

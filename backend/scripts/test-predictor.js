@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { predictFromSnapshot } = require('../src/services/predictor/ruleBased');
+const { recommendFromPlan } = require('../src/services/advisor');
 const { answerFromContext } = require('../src/services/chat/rules');
 
 function course(overrides = {}) {
@@ -61,6 +62,22 @@ test('low coursework and absence over the limit is high risk', () => {
   assert.ok(row.reasons.includes('exceeded_absence_limit'));
   assert.ok(row.reasons.includes('low_coursework'));
   assert.ok(row.predictedTotal < 60, row.predictedTotal);
+});
+
+test('advisor recommendations prefer a failed course whose prerequisites are done', () => {
+  const rows = recommendFromPlan({
+    courses: [
+      { id: 1, code: 'CS101', name_ar: 'أ', name_en: 'A', credit_hours: 3, prereqIds: [] },
+      { id: 2, code: 'CS102', name_ar: 'ب', name_en: 'B', credit_hours: 3, prereqIds: [1] },
+      { id: 3, code: 'CS201', name_ar: 'ج', name_en: 'C', credit_hours: 3, prereqIds: [2] },
+    ],
+    passedIds: [1],
+    failedIds: [2],
+    enrolledIds: [],
+  });
+  assert.equal(rows[0].code, 'CS102');
+  assert.equal(rows[0].retake, true);
+  assert.equal(rows.find((row) => row.code === 'CS201'), undefined);
 });
 
 test('the rule chatbot answers only from the student context, in both languages', () => {

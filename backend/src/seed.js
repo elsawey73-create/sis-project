@@ -23,8 +23,101 @@ async function user(loginId, ar, en, role, pw) {
   return r.insertId;
 }
 
+async function portalsExtras() {
+  const [[advisor]] = await db.query("SELECT id FROM users WHERE login_id = 'A1001'");
+  let advisorId = advisor?.id;
+  if (!advisorId) advisorId = await user('A1001', 'أ. ليلى حسن', 'Ms. Laila Hassan', 'advisor', 'Advisor@123');
+  const [students] = await db.query("SELECT id FROM users WHERE login_id IN ('20250001','20260001') AND role = 'student'");
+  for (const student of students) {
+    await db.query(
+      `INSERT INTO advisor_students (advisor_id, student_id) VALUES (?,?)
+       ON DUPLICATE KEY UPDATE advisor_id = advisor_id`,
+      [advisorId, student.id]
+    );
+  }
+  const [[roomCount]] = await db.query('SELECT COUNT(*) AS n FROM rooms');
+  if (Number(roomCount.n) === 0) {
+    const rooms = [
+      ['A1', 'Engineering', '1', 'قاعة أ1', 'Hall A1'],
+      ['A2', 'Engineering', '1', 'قاعة أ2', 'Hall A2'],
+      ['A3', 'Engineering', '2', 'قاعة أ3', 'Hall A3'],
+      ['B1', 'Science', '1', 'قاعة ب1', 'Hall B1'],
+      ['B2', 'Science', '1', 'قاعة ب2', 'Hall B2'],
+      ['B3', 'Science', '2', 'قاعة ب3', 'Hall B3'],
+      ['C1', 'Languages', '1', 'قاعة ج1', 'Hall C1'],
+      ['C2', 'Languages', '1', 'قاعة ج2', 'Hall C2'],
+      ['C3', 'Languages', '2', 'قاعة ج3', 'Hall C3'],
+      ['Lab1', 'Engineering', '0', 'معمل 1', 'Lab 1'],
+      ['Lab2', 'Engineering', '0', 'معمل 2', 'Lab 2'],
+    ];
+    for (const row of rooms) {
+      await db.query('INSERT INTO rooms (code, building, floor_label, name_ar, name_en) VALUES (?,?,?,?,?)', row);
+    }
+  }
+  await db.query(
+    `UPDATE offering_meetings m JOIN rooms r ON r.code = m.room
+     SET m.room_id = r.id WHERE m.room_id IS NULL`
+  );
+  const [logins] = await db.query('SELECT login_id FROM users');
+  const demoLogins = new Set(['admin', 'D1001', 'D1002', '20250001', '20260001', 'A1001']);
+  const demoOnly = logins.every((row) => demoLogins.has(row.login_id));
+  const [[workCount]] = await db.query('SELECT COUNT(*) AS n FROM assignments');
+  if (!demoOnly || Number(workCount.n) > 0) {
+    console.log('Portal extras applied.');
+    return;
+  }
+  const [[offering]] = await db.query(
+    `SELECT o.id, o.instructor_id FROM course_offerings o
+     JOIN courses c ON c.id = o.course_id
+     JOIN semesters s ON s.id = o.semester_id AND s.is_current = 1
+     WHERE c.code = 'CS101' LIMIT 1`
+  );
+  if (!offering) {
+    console.log('Portal extras applied.');
+    return;
+  }
+  const author = offering.instructor_id;
+  const [asg] = await db.query(
+    'INSERT INTO assignments (offering_id, title, body, due_at, created_by) VALUES (?,?,?, DATE_ADD(NOW(), INTERVAL 7 DAY), ?)',
+    [offering.id, 'Problem set 1', 'Solve the first three exercises.', author]
+  );
+  const [[sara]] = await db.query("SELECT id FROM users WHERE login_id = '20260001'");
+  if (sara) {
+    await db.query('INSERT INTO assignment_submissions (assignment_id, student_id, note) VALUES (?,?,?)', [asg.insertId, sara.id, 'Submitted in class.']);
+  }
+  const [quiz] = await db.query(
+    'INSERT INTO quizzes (offering_id, title, opens_at, closes_at, created_by) VALUES (?, ?, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_ADD(NOW(), INTERVAL 14 DAY), ?)',
+    [offering.id, 'Week 1 check', author]
+  );
+  await db.query(
+    'INSERT INTO quiz_questions (quiz_id, kind, prompt, choices_json, answer) VALUES (?,?,?,?,?)',
+    [quiz.insertId, 'tf', 'A variable stores a value.', null, 'true']
+  );
+  await db.query(
+    'INSERT INTO quiz_questions (quiz_id, kind, prompt, choices_json, answer) VALUES (?,?,?,?,?)',
+    [quiz.insertId, 'mcq', '2 + 2 = ?', JSON.stringify(['3', '4']), '4']
+  );
+  await db.query(
+    'INSERT INTO lecture_materials (offering_id, title, file_name, file_mime, file_blob, created_by) VALUES (?,?,?,?,?,?)',
+    [offering.id, 'Week 1 slides', 'week1.txt', 'text/plain', Buffer.from('Introduction to the course.'), author]
+  );
+  const [[examCount]] = await db.query('SELECT COUNT(*) AS n FROM course_exams WHERE offering_id = ?', [offering.id]);
+  if (Number(examCount.n) === 0) {
+    await db.query(
+      'INSERT INTO course_exams (offering_id, title, exam_at, created_by) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY), ?)',
+      [offering.id, 'Midterm', author]
+    );
+  }
+  console.log('Portal extras applied.');
+}
+
 (async () => {
   try {
+    const [[existingUsers]] = await db.query('SELECT COUNT(*) AS n FROM users');
+    if (Number(existingUsers.n) > 0) {
+      await portalsExtras();
+      process.exit(0);
+    }
     // ---------- Departments ----------
     const dept = {};
     for (const [code, ar, en] of [
@@ -146,6 +239,8 @@ async function user(loginId, ar, en, role, pw) {
     console.log('  D1002     / Doctor@123   (Dr. Mona - Math)');
     console.log('  20250001  / Student@123  (Amr - has a previous semester)');
     console.log('  20260001  / Student@123  (Sara - new student)');
+    console.log('  A1001     / Advisor@123  (advisor)');
+    await portalsExtras();
   } catch (e) {
     console.error('Seed failed:', e.message);
     process.exit(1);

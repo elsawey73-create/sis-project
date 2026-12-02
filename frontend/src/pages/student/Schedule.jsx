@@ -12,7 +12,7 @@ export default function Schedule() {
   const { t, pick } = useLanguage();
   const terms = useFetch('/student/terms');
   const [semesterId, setSemesterId] = useState('');
-  const path = semesterId ? `/enrollments/me?semester_id=${semesterId}` : '/enrollments/me';
+  const path = semesterId ? `/enrollments/me?approved=1&semester_id=${semesterId}` : '/enrollments/me?approved=1';
   const { data, error, loading, reload, offline } = useCachedFetch(path, semesterId ? `schedule-${semesterId}` : 'schedule');
   if (loading) return <Loading />;
   if (error || data == null) return <LoadError error={error} onRetry={reload} />;

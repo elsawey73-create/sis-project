@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { AtRiskList } from '../../components/AtRiskList';
+import CourseStudio from '../../components/CourseStudio';
 import { Alert, LoadError, Loading, Tag } from '../../components/ui';
 import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
@@ -174,6 +175,7 @@ export default function OfferingRoster() {
         <Alert type={msg?.type}>{msg?.text}</Alert>
         <p className="muted small">{t('roster.hint')}</p>
         <AtRiskList offeringId={id} />
+        <CourseStudio offeringId={id} />
         <CourseTools offeringId={id} onMessage={(text, type) => { setMsg({ type, text }); toast({ type, message: text }); }} />
 
         {native ? (

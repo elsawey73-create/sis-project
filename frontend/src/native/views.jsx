@@ -49,7 +49,7 @@ function Chips({ meetings }) {
   );
 }
 
-export function StudentHomeNative({ name, studentCode, department, summary }) {
+export function StudentHomeNative({ name, studentCode, department, summary, dashboard }) {
   return (
     <StudentOverview
       native
@@ -57,6 +57,7 @@ export function StudentHomeNative({ name, studentCode, department, summary }) {
       studentCode={studentCode}
       department={department}
       summary={summary}
+      dashboard={dashboard}
     />
   );
 }

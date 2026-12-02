@@ -101,15 +101,18 @@ async function register(studentId, offeringId) {
     if (current + off.credit_hours > max) throw new HttpError(409, 'CREDIT_LIMIT', { max, current });
 
     // Insert a new row, or revive a dropped one.
+    const [[advisor]] = await conn.query('SELECT advisor_id FROM advisor_students WHERE student_id = ?', [studentId]);
+    const approval = advisor ? 'pending' : 'approved';
     if (existing) {
-      await conn.query("UPDATE enrollments SET status = 'enrolled', enrolled_at = NOW() WHERE id = ?", [existing.id]);
-      return { id: existing.id };
+      await conn.query("UPDATE enrollments SET status = 'enrolled', approval = ?, enrolled_at = NOW() WHERE id = ?", [approval, existing.id]);
+      return { id: existing.id, approval };
     }
-    const [r] = await conn.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [
+    const [r] = await conn.query('INSERT INTO enrollments (student_id, offering_id, approval) VALUES (?,?,?)', [
       studentId,
       offeringId,
+      approval,
     ]);
-    return { id: r.insertId };
+    return { id: r.insertId, approval };
   });
 }
 

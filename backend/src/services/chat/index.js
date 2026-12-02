@@ -1,6 +1,7 @@
 const db = require('../../config/db');
 const { HttpError } = require('../../utils/errors');
 const { predictForStudent } = require('../predictor');
+const { planFor } = require('../advisor');
 const { answerFromContext } = require('./rules');
 const { completeChat, systemPrompt } = require('./llm');
 
@@ -18,7 +19,7 @@ async function studentContext(studentId) {
      JOIN courses c ON c.id = o.course_id
      JOIN semesters s ON s.id = o.semester_id AND s.is_current = 1
      LEFT JOIN offering_meetings m ON m.offering_id = o.id
-     WHERE e.student_id = ? AND e.status = 'enrolled' AND m.id IS NOT NULL
+     WHERE e.student_id = ? AND e.status = 'enrolled' AND e.approval = 'approved' AND m.id IS NOT NULL
      ORDER BY c.code, m.day_of_week, m.start_time`,
     [studentId]
   );
@@ -32,11 +33,23 @@ async function studentContext(studentId) {
      ORDER BY c.code`,
     [studentId]
   );
+  let recommendations = [];
+  try {
+    const plan = await planFor(studentId);
+    recommendations = plan?.recommendations?.slice(0, 6) || [];
+  } catch {
+    recommendations = [];
+  }
+  const withSessions = (prediction.courses || []).filter((course) => course.attendance?.totalSessions);
+  const attended = withSessions.reduce((sum, course) => sum + course.attendance.attended, 0);
+  const sessions = withSessions.reduce((sum, course) => sum + course.attendance.totalSessions, 0);
   return {
     cgpa: prediction.cgpa,
     predictions: prediction,
     schedule,
     published,
+    recommendations,
+    attendancePct: sessions ? Math.round((attended / sessions) * 1000) / 10 : null,
   };
 }
 
@@ -63,7 +76,7 @@ async function reserveMessage(studentId) {
 
 async function recentHistory(studentId) {
   const [rows] = await db.query(
-    `SELECT role, content, created_at FROM chat_messages
+    `SELECT id, role, content, created_at FROM chat_messages
      WHERE student_id = ? ORDER BY id DESC LIMIT 30`,
     [studentId]
   );
@@ -84,12 +97,14 @@ async function answerStudent(studentId, message) {
   });
   const ruled = llm ? null : answerFromContext(message, context);
   const reply = llm || ruled.reply;
-  await db.query(
-    'INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?), (?,?,?)',
-    [studentId, 'user', message, studentId, 'assistant', reply]
+  await db.query('INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?)', [studentId, 'user', message]);
+  const [assistant] = await db.query(
+    'INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?)',
+    [studentId, 'assistant', reply]
   );
   return {
     reply,
+    message_id: assistant.insertId,
     suggestions: ruled ? ruled.suggestions : [],
     provider: llm ? 'llm' : 'rules',
     ...usage,

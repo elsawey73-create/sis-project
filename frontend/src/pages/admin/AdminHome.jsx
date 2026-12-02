@@ -41,7 +41,9 @@ export default function AdminHome() {
       <div className="grid-3 gap-top">
         <Stat label={t('role.student')} value={data.students} />
         <Stat label={t('role.instructor')} value={data.instructors} />
+        <Stat label={t('role.advisor')} value={data.advisors ?? 0} />
         <Stat label={t('stat.courses')} value={data.courses} />
+        <Stat label={t('portal.rooms')} value={data.rooms ?? 0} />
         <Stat
           label={t('stat.activeOfferings')}
           value={data.offerings}
@@ -51,6 +53,21 @@ export default function AdminHome() {
         <Stat label={t('admin.attendanceRate')} value={rate == null ? '—' : `${rate}%`} />
         <Stat label={t('admin.averageGrade')} value={data.average_grade ?? '—'} />
         <Stat label={t('admin.openSessions')} value={data.open_sessions ?? 0} />
+      </div>
+      <div className="portal-card gap-top">
+        <h3 className="m0">{t('portal.quick')}</h3>
+        <div className="row">
+          <Link className="b b-primary" to="/admin/users">{t('nav.users')}</Link>
+          <Link className="b b-ghost" to="/admin/catalog">{t('nav.manageCatalog')}</Link>
+          <Link className="b b-ghost" to="/admin/offerings">{t('nav.offerings')}</Link>
+          <Link className="b b-ghost" to="/admin/rooms">{t('portal.rooms')}</Link>
+        </div>
+      </div>
+      <div className="portal-card gap-top">
+        <h3 className="m0">{t('portal.recent')}</h3>
+        {(data.recent_classes || []).map((row) => (
+          <p key={row.id}>{row.code} {pick(row.name_ar, row.name_en)} · {pick(row.full_name_ar, row.full_name_en) || '—'}</p>
+        ))}
       </div>
       </>
       )}

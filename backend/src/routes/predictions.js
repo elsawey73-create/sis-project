@@ -36,10 +36,17 @@ router.get('/me', authenticate, authorize('student'), async (req, res) => {
   res.json(await predictForStudent(req.user.id));
 });
 
-router.get('/students/:id', authenticate, authorize('instructor', 'admin'), async (req, res) => {
+router.get('/students/:id', authenticate, authorize('instructor', 'admin', 'advisor'), async (req, res) => {
   const studentId = Number(req.params.id);
   await studentExists(studentId);
   if (req.user.role === 'instructor') await instructorCanSee(req.user.id, studentId);
+  if (req.user.role === 'advisor') {
+    const [[link]] = await db.query(
+      'SELECT student_id FROM advisor_students WHERE advisor_id = ? AND student_id = ?',
+      [req.user.id, studentId]
+    );
+    if (!link) throw new HttpError(403, 'FORBIDDEN');
+  }
   res.json(await predictForStudent(studentId));
 });
 

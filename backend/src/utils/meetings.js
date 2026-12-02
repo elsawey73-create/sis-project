@@ -10,8 +10,11 @@ async function attachMeetings(rows, idField = 'id') {
   const map = {};
   if (ids.length) {
     const [ms] = await db.query(
-      `SELECT id, offering_id, day_of_week, start_time, end_time, room, type
-       FROM offering_meetings WHERE offering_id IN (?)
+      `SELECT m.id, m.offering_id, m.day_of_week, m.start_time, m.end_time, m.room, m.type,
+              r.building, r.floor_label
+       FROM offering_meetings m
+       LEFT JOIN rooms r ON r.id = m.room_id
+       WHERE m.offering_id IN (?)
        ORDER BY FIELD(day_of_week,'Sat','Sun','Mon','Tue','Wed','Thu'), start_time`,
       [ids]
     );

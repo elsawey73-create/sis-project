@@ -35,11 +35,19 @@ const TABS = {
     { to: '/admin/offerings', key: 'nav.offerings', icon: 'calendar' },
     { to: '/admin/users', key: 'nav.users', icon: 'users' },
   ],
+  advisor: [
+    { to: '/advisor', key: 'portal.advisor', icon: 'users', end: true },
+    { to: '/notifications', key: 'nav.notifications', icon: 'bell', badge: 'notifications' },
+  ],
 };
 
 const MORE = {
   student: [
     ['/student/predictions', 'nav.predictions', 'grades'],
+    ['/student/plan', 'portal.plan', 'book'],
+    ['/student/gpa', 'portal.gpa', 'grades'],
+    ['/student/exams', 'portal.exams', 'calendar'],
+    ['/student/work', 'portal.work', 'doc'],
     ['/student/registration', 'nav.registration', 'book'],
     ['/student/transcript', 'nav.transcript', 'doc'],
     ['/catalog', 'nav.catalog', 'catalog'],
@@ -53,10 +61,12 @@ const MORE = {
     ['/notifications', 'nav.notifications', 'bell'],
   ],
   admin: [
+    ['/admin/rooms', 'portal.rooms', 'catalog'],
     ['/calendar', 'nav.calendar', 'calendar'],
     ['/catalog', 'nav.catalog', 'catalog'],
     ['/notifications', 'nav.notifications', 'bell'],
   ],
+  advisor: [],
 };
 
 function tabOn(tab, pathname) {

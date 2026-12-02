@@ -28,7 +28,10 @@ const INTENTS = [
   { id: 'grades', words: ['grade', 'grades', 'score', 'result', 'درجه', 'درجات', 'درجاتي', 'نتيجه', 'نتيجتي', 'daragat', 'daraga', 'daragaty', 'natiga'] },
   { id: 'attendance', words: ['attendance', 'absent', 'absence', 'حضور', 'حضوري', 'غياب', 'غياباتي', 'غبت', 'ghiyab', 'ghyab', '7odor', '7adart', 'hadart', 'hodoor'] },
   { id: 'predictions', words: ['predict', 'prediction', 'risk', 'fail', 'pass', 'توقع', 'توقعات', 'تنبؤ', 'خطر', 'هسقط', 'هرسب', 'هعدي', 'tawaqo', 'tawaq3', 'risk'] },
-  { id: 'graduation', words: ['gradu', 'graduate', 'graduation', 'تخرج', 'اتخرج', 'هتخرج', 'hatkhallas', 'hakhalas', 'takhrog', 'atkhrog', 'sa3at'] },
+  { id: 'graduation', words: ['gradu', 'graduate', 'graduation', 'تخرج', 'اتخرج', 'هتخرج', 'hatkhallas', 'hakhalas', 'takhrog', 'atkhrog', 'sa3at', 'credit hour', 'hours remaining', 'hours left', 'كام ساعه', 'ساعات متبقيه'] },
+  { id: 'next', words: ['next lecture', 'next class', 'المحاضره الجايه', 'المحاضرة الجاية', 'الجايه', 'الجاية'] },
+  { id: 'recommend', words: ['recommend', 'should i register', 'اسجل ايه', 'انسب مواد', 'سجل ايه', 'register for'] },
+  { id: 'attendance_pct', words: ['attendance percentage', 'attendance percent', 'نسبه الحضور', 'نسبة الحضور'] },
 ];
 
 const SUGGESTIONS = {
@@ -139,6 +142,9 @@ function detectIntent(message) {
   if (scores.schedule_day > 0) scores.schedule = Math.max(0, scores.schedule - 1);
   if (scores.gpa > 0 && scores.grades > 0 && scores.gpa >= scores.grades) scores.grades *= 0.6;
   if (scores.predictions >= 2 && scores.grades > 0) scores.predictions = Math.max(scores.predictions, scores.grades + 0.2);
+  if (scores.attendance_pct > 0) scores.attendance = 0;
+  if (scores.recommend > 0) scores.courses = 0;
+  if (scores.next > 0) scores.schedule = Math.max(0, scores.schedule - scores.next);
   if (scores.attendance >= 1 && scores.graduation > 0) {
     const specific = scoreWords(text, tokens, ['تخرج', 'اتخرج', 'هتخرج', 'graduate', 'graduation', 'hatkhallas', 'takhrog']);
     if (specific < 1) scores.graduation = 0;
@@ -317,6 +323,34 @@ function answerFromContext(message, context, now = new Date()) {
       return `${course.code} ${courseName(course, arabic)}: ${course.letter} (${course.predictedTotal}) — ${arabic ? 'الخطر' : 'risk'} ${risk}`;
     });
     return pack((arabic ? 'توقعات موادك:\n' : 'Predictions for your courses:\n') + lines.join('\n'));
+  }
+  if (intent === 'next') {
+    const order = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const today = jsDay(now);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const ranked = schedule
+      .map((item) => {
+        const start = String(item.start || '00:00').slice(0, 5).split(':').map(Number);
+        const startMin = start[0] * 60 + start[1];
+        let delta = order.indexOf(item.day) - order.indexOf(today);
+        if (delta < 0 || (delta === 0 && startMin <= nowMin)) delta += 7;
+        return { item, delta, startMin };
+      })
+      .sort((a, b) => a.delta - b.delta || a.startMin - b.startMin);
+    if (!ranked.length) return pack(arabic ? 'لا توجد محاضرات قادمة.' : 'You have no upcoming lectures.');
+    return pack((arabic ? 'المحاضرة الجاية:\n' : 'Your next lecture:\n') + formatMeeting(ranked[0].item, arabic));
+  }
+  if (intent === 'attendance_pct') {
+    const pct = context.attendancePct;
+    return pack(pct == null
+      ? (arabic ? 'لا توجد حصص حضور مغلقة بعد.' : 'No closed attendance sessions yet.')
+      : (arabic ? `نسبة حضورك ${pct}%.` : `Your attendance is ${pct}%.`));
+  }
+  if (intent === 'recommend') {
+    const rows = context.recommendations || [];
+    if (!rows.length) return pack(arabic ? 'لا توجد مواد مقترحة الآن. راجع المتطلبات المتبقية.' : 'No course recommendations right now. Check the remaining plan.');
+    const lines = rows.map((course) => `${course.code} ${arabic ? course.name_ar : course.name_en}${course.retake ? (arabic ? ' (إعادة)' : ' (retake)') : ''}`);
+    return pack((arabic ? 'مواد مناسبة للتسجيل:\n' : 'Courses you can register for:\n') + lines.join('\n'));
   }
   if (intent === 'graduation') {
     if (!graduation) return pack(arabic ? 'لا تتوفر بيانات التخرج بعد.' : 'Graduation data is not available yet.');

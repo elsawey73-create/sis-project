@@ -6,10 +6,35 @@ const { getStanding, standingFromAttempts, maxCredits, maxes, isPassOnly } = req
 const { occupying } = require('../domain/enrollment');
 const { audit } = require('../services/audit');
 const { studentExportXlsx, transcriptPdf } = require('../services/exports');
+const { studentDashboard } = require('../services/portal');
+const { planFor } = require('../services/advisor');
 
 router.use(authenticate, authorize('student'));
 
 // Dashboard summary.
+router.get('/dashboard', async (req, res) => {
+  res.json(await studentDashboard(req.user.id));
+});
+
+router.get('/plan', async (req, res) => {
+  const plan = await planFor(req.user.id);
+  if (!plan) throw new HttpError(404, 'NOT_FOUND');
+  res.json(plan);
+});
+
+router.get('/exams', async (req, res) => {
+  const [rows] = await db.query(
+    `SELECT x.id, x.title, x.exam_at, c.code, c.name_ar, c.name_en
+     FROM course_exams x
+     JOIN course_offerings o ON o.id = x.offering_id
+     JOIN courses c ON c.id = o.course_id
+     JOIN enrollments e ON e.offering_id = o.id AND e.student_id = ? AND e.status = 'enrolled' AND e.approval = 'approved'
+     ORDER BY x.exam_at`,
+    [req.user.id]
+  );
+  res.json(rows);
+});
+
 router.get('/summary', async (req, res) => {
   const standing = await getStanding(db, req.user.id);
   const [[sem]] = await db.query(

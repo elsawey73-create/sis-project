@@ -1,8 +1,10 @@
 # Unidex documentation
 
-Unidex is a bilingual (Arabic / English) university student-information system. A React client talks to an Express API, which stores data in MySQL. Three roles are implemented: student, instructor (the UI calls this role "doctor"), and admin.
+Unidex is a bilingual (Arabic / English) university student-information system. A React client talks to an Express API, which stores data in MySQL.
 
 This folder describes the code that is in the repository today. It does not describe a planned future version. Where a behavior depends on a database object that is not defined in the repository, the page says so.
+
+Roles: student, instructor (the UI calls this role "doctor"), admin, and academic advisor.
 
 ## What the system does
 
@@ -32,6 +34,34 @@ npm run dev
 ```
 
 From `frontend/`: `npm run dev`. Sign in as `20260001` / `Student@123` to see course predictions (that account is enrolled now) or `20250001` / `Student@123` for graduation progress and the chat button. A doctor (`D1001` / `Doctor@123`) sees at-risk students on a course roster. The chat works with no `LLM_API_KEY`.
+
+## Portals
+
+`backend/sql/011_portals.sql` adds rooms, advisor assignments, academic warnings, assignments, quizzes, lecture files, and chat feedback. Existing enrollments stay approved. A student who has an advisor gets `pending` on a new registration until that advisor approves it. Uploaded files are stored in the database.
+
+Run migrations twice on a database that already has data. The second run should report the portal migration as already recorded and should not change existing rows:
+
+```
+npm run db:init
+npm run db:init
+```
+
+`npm run seed` loads the original demo only when `users` is empty. On a database that already has users it only adds missing portal demo rows: advisor `A1001` if that login is absent, links to demo students `20250001` and `20260001` when those logins exist, and rooms when the rooms table is empty. Sample exams, a quiz, an assignment, and a lecture file are inserted only when every account is one of the demo logins and there are no assignments yet, so a database that also holds other accounts is left without sample coursework.
+
+Local accounts after a fresh seed:
+
+| Role | Login | Password |
+|---|---|---|
+| Admin | admin | Admin@123 |
+| Instructor | D1001 | Doctor@123 |
+| Instructor | D1002 | Doctor@123 |
+| Advisor | A1001 | Advisor@123 |
+| Student | 20250001 | Student@123 |
+| Student | 20260001 | Student@123 |
+
+Student checks: home dashboard, study plan, GPA tracker, exam schedule, assignments, and the chat button (next lecture, remaining hours, attendance percentage, what to register). Advisor `A1001` sees assigned students, recommendations, and pending registrations. Doctor `D1001` opens CS101 for the attendance gauge and at-risk list. Admin opens Rooms and assigns a student to an advisor.
+
+No new environment variables. The chatbot still uses `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`, and `CHAT_DAILY_LIMIT`.
 
 ## How it is put together
 
