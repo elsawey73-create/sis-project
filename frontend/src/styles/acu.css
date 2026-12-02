@@ -1025,6 +1025,21 @@ html.native-app .chat-dock { bottom: calc(76px + var(--safe-bottom, env(safe-are
   .stats { grid-template-columns: 1fr; }
 }
 
+.grid-2 > *, .grid-3 > * { min-width: 0; }
+.field, .choice, .card { min-width: 0; }
+.choice, .card { overflow-wrap: anywhere; }
+input, select, textarea { max-width: 100%; }
+.public-page .acu-main { width: min(920px, calc(100% - 32px)); }
+.checkline { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+
+.heat-grid { display: grid; gap: 4px; align-items: center; }
+.heat-cell { width: 100%; height: 22px; border-radius: 4px; background: var(--gold-soft); }
+.heat-cell.on { background: var(--gold); }
+.heat-row { display: grid; grid-template-columns: 72px 1fr; gap: 8px; align-items: center; }
+.public-page { min-height: 100vh; background: var(--cream); }
+.choice { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff; }
+.choice + .choice { margin-top: 10px; }
+
 @media print {
   .no-print, .acu-nav, .acu-tabs, .acu-foot, .chat-dock, .modal-root, .toast-viewport { display: none !important; }
   .acu-main { width: 100%; padding: 0; }

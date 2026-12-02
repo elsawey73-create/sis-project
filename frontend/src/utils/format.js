@@ -23,6 +23,8 @@ export function errorText(err, t) {
   if (det?.courses) msg += ` (${det.courses.join(', ')})`;
   else if (det?.course) msg += ` (${det.course})`;
   else if (code === 'CREDIT_LIMIT') msg += ` (${det.current}/${det.max})`;
+  else if (code === 'UNDER_MIN' && det) msg += ` (${det.current}/${det.min})`;
+  else if (code === 'FINANCIAL_HOLD' && det?.reason) msg += ` (${det.reason})`;
   else if (code === 'INVALID_GRADE') msg += ` (${det.field} ≤ ${det.max})`;
   else if ((code === 'TOO_FAR' || code === 'GPS_INACCURATE') && det) {
     const studentAcc = det.student_accuracy_m ?? det.accuracy_m;

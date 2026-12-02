@@ -35,7 +35,16 @@ const TABS = {
   ],
   advisor: [
     { to: '/advisor', key: 'portal.advisor', icon: 'users', end: true },
+    { to: '/advisor/radar', key: 'feat.radar', icon: 'grades' },
     { to: '/notifications', key: 'nav.notifications', icon: 'bell', badge: 'notifications' },
+  ],
+  affairs: [
+    { to: '/affairs', key: 'nav.dashboard', icon: 'home', end: true },
+    { to: '/notifications', key: 'nav.notifications', icon: 'bell', badge: 'notifications' },
+  ],
+  management: [
+    { to: '/management', key: 'nav.dashboard', icon: 'home', end: true },
+    { to: '/regulations', key: 'feat.regulations', icon: 'book' },
   ],
 };
 
@@ -46,6 +55,12 @@ const MORE = {
     ['/student/gpa', 'portal.gpa', 'grades'],
     ['/student/exams', 'portal.exams', 'calendar'],
     ['/student/work', 'portal.work', 'doc'],
+    ['/student/builder', 'feat.builder', 'calendar'],
+    ['/student/what-if', 'feat.whatif', 'grades'],
+    ['/student/audit', 'feat.audit', 'book'],
+    ['/student/billing', 'feat.billing', 'doc'],
+    ['/student/passport', 'feat.passport', 'grades'],
+    ['/student/waitlist', 'feat.waitlist', 'book'],
     ['/student/registration', 'nav.registration', 'book'],
     ['/student/transcript', 'nav.transcript', 'doc'],
     ['/catalog', 'nav.catalog', 'catalog'],
@@ -60,11 +75,20 @@ const MORE = {
   ],
   admin: [
     ['/admin/rooms', 'portal.rooms', 'catalog'],
+    ['/admin/curriculum', 'feat.curriculum', 'catalog'],
+    ['/admin/regulations', 'feat.regulations', 'book'],
+    ['/admin/heatmap', 'feat.heatmap', 'calendar'],
     ['/calendar', 'nav.calendar', 'calendar'],
     ['/catalog', 'nav.catalog', 'catalog'],
     ['/notifications', 'nav.notifications', 'bell'],
   ],
-  advisor: [],
+  advisor: [
+    ['/advisor/radar', 'feat.radar', 'grades'],
+  ],
+  affairs: [],
+  management: [
+    ['/regulations', 'feat.regulations', 'book'],
+  ],
 };
 
 function tabOn(tab, pathname) {

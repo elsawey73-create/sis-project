@@ -19,6 +19,7 @@ export default function Registration() {
   const offers = useFetch(`/offerings?${params}`);
   const mine = useFetch('/enrollments/me');
   const depts = useFetch('/departments');
+  const status = useFetch('/features/registration/status');
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const { toast } = useFeedback();
@@ -92,6 +93,10 @@ export default function Registration() {
           )}
         </div>
         <Alert type={msg?.type}>{msg?.text}</Alert>
+        {status.data?.hold?.blocksRegistration && <Alert>{t('feat.holdBanner')} {status.data.hold.reason || ''}</Alert>}
+        {status.data && (
+          <p className="muted small">{t('feat.load')} {status.data.credits} · {t('feat.minCredits')} {status.data.minCredits ?? '—'} · {t('feat.cap')} {status.data.maxCredits}</p>
+        )}
       </div>
 
       <div className="card gap-top">

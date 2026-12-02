@@ -35,7 +35,16 @@ const PRIMARY = {
   ],
   advisor: [
     ['/advisor', 'nav.dashboard', true],
+    ['/advisor/radar', 'feat.radar'],
     ['/notifications', 'nav.notifications'],
+  ],
+  affairs: [
+    ['/affairs', 'nav.dashboard', true],
+    ['/notifications', 'nav.notifications'],
+  ],
+  management: [
+    ['/management', 'nav.dashboard', true],
+    ['/regulations', 'feat.regulations'],
   ],
 };
 
@@ -46,6 +55,12 @@ const MORE = {
     ['/student/plan', 'portal.plan'],
     ['/student/gpa', 'portal.gpa'],
     ['/student/work', 'portal.work'],
+    ['/student/builder', 'feat.builder'],
+    ['/student/what-if', 'feat.whatif'],
+    ['/student/audit', 'feat.audit'],
+    ['/student/billing', 'feat.billing'],
+    ['/student/passport', 'feat.passport'],
+    ['/student/waitlist', 'feat.waitlist'],
     ['/catalog', 'nav.catalog'],
     ['/calendar', 'nav.calendar'],
     ['/messages', 'nav.messages'],
@@ -58,9 +73,18 @@ const MORE = {
   ],
   admin: [
     ['/catalog', 'nav.catalog'],
+    ['/admin/curriculum', 'feat.curriculum'],
+    ['/admin/regulations', 'feat.regulations'],
+    ['/admin/heatmap', 'feat.heatmap'],
     ['/notifications', 'nav.notifications'],
   ],
-  advisor: [],
+  advisor: [
+    ['/advisor/radar', 'feat.radar'],
+  ],
+  affairs: [],
+  management: [
+    ['/regulations', 'feat.regulations'],
+  ],
 };
 
 const TABS = {
@@ -84,7 +108,16 @@ const TABS = {
   ],
   advisor: [
     ['/advisor', 'nav.dashboard', 'home', true],
+    ['/advisor/radar', 'feat.radar', 'bell'],
     ['/notifications', 'nav.notifications', 'bell'],
+  ],
+  affairs: [
+    ['/affairs', 'nav.dashboard', 'home', true],
+    ['/notifications', 'nav.notifications', 'bell'],
+  ],
+  management: [
+    ['/management', 'nav.dashboard', 'home', true],
+    ['/regulations', 'feat.regulations', 'book'],
   ],
 };
 

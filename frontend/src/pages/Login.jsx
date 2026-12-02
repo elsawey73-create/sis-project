@@ -37,7 +37,7 @@ export default function Login() {
     <AuthStage
       title={t('login.title')}
       onSubmit={handleSubmit}
-      footer={<p><Link to="/forgot-password">{t('login.forgot')}</Link></p>}
+      footer={<p><Link to="/forgot-password">{t('login.forgot')}</Link> · <Link to="/apply">{t('feat.apply')}</Link></p>}
     >
       <label>{t('login.id')}</label>
       <input

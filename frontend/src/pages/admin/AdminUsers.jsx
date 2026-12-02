@@ -86,9 +86,9 @@ export default function AdminUsers() {
           <Field label={t('form.nameAr')}><input required value={form.full_name_ar} onChange={set('full_name_ar')} /></Field>
           <Field label={t('form.nameEn')}><input value={form.full_name_en} onChange={set('full_name_en')} /></Field>
           <Field label={t('users.role')}>
-            <select value={form.role} onChange={set('role')}>{['student', 'instructor', 'admin', 'advisor'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}</select>
+            <select value={form.role} onChange={set('role')}>{['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}</select>
           </Field>
-          {form.role !== 'admin' && form.role !== 'advisor' && (
+          {!['admin', 'advisor', 'affairs', 'management'].includes(form.role) && (
             <Field label={t('col.department')}>
               <select required value={form.department_id} onChange={set('department_id')}>
                 <option value="">—</option>
@@ -108,7 +108,7 @@ export default function AdminUsers() {
         <input placeholder={t('catalog.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">{t('users.allRoles')}</option>
-          {['student', 'instructor', 'admin', 'advisor'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}
+          {['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}
         </select>
       </div>
 

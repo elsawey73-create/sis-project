@@ -75,4 +75,6 @@ export const homeByRole = {
   instructor: '/doctor',
   admin: '/admin',
   advisor: '/advisor',
+  affairs: '/affairs',
+  management: '/management',
 };

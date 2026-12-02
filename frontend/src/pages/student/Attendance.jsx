@@ -18,6 +18,7 @@ export default function Attendance() {
   const historyQuery = semesterId ? `/attendance/me/history?semester_id=${semesterId}` : '/attendance/me/history';
   const { data, error, loading, reload } = useFetch(query);
   const history = useFetch(historyQuery);
+  const standing = useFetch('/features/attendance/me');
   if (loading) return <Loading />;
   if (error || data == null) return <LoadError error={error} onRetry={reload} />;
 
@@ -33,10 +34,12 @@ export default function Attendance() {
     </label>
   );
 
+  const flags = (standing.data || []).filter((row) => row.warning || row.deprived);
   if (isNativeApp()) {
     return (
       <>
         {termSelect}
+        {flags.map((row) => <Alert key={row.offering_id} type={row.deprived ? 'error' : 'info'}>{row.code}: {row.absentPct}% {row.deprived ? t('feat.deprived') : t('feat.absenceWarn')}</Alert>)}
         <AttendanceNative rows={data} />
         <HistoryList rows={history.data || []} />
       </>
@@ -51,6 +54,7 @@ export default function Attendance() {
           {termSelect}
         </div>
         <Alert type="info">{t('att.howto')}</Alert>
+        {flags.map((row) => <Alert key={row.offering_id} type={row.deprived ? 'error' : 'info'}>{row.code}: {row.absentPct}% {row.deprived ? t('feat.deprived') : t('feat.absenceWarn')}</Alert>)}
         {data.length === 0 && <p className="muted">{t('reg.none')}</p>}
         <div className="stack gap-top">
           {data.map((row) => {

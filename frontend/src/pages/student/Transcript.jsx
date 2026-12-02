@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { DataTable, EmptyState, LoadError, Loading, Tag } from '../../components/ui';
@@ -8,6 +10,18 @@ import { TranscriptNative } from '../../native/views';
 export default function Transcript() {
   const { t, pick } = useLanguage();
   const { data, error, loading, reload } = useFetch('/student/transcript');
+  const [issued, setIssued] = useState('');
+  async function issue(kind) {
+    const response = await api.post('/features/documents', { kind, format: 'json' });
+    setIssued(response.data.serial);
+    const file = await api.post('/features/documents', { kind }, { responseType: 'blob' });
+    const url = URL.createObjectURL(file.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${response.data.serial}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
   if (loading) return <Loading />;
   if (error || data == null) return <LoadError error={error} onRetry={reload} />;
   const { student: s, semesters, standing } = data;
@@ -21,9 +35,12 @@ export default function Transcript() {
           <button className="b b-ghost" onClick={() => downloadFile('/student/transcript.pdf', 'transcript.pdf')}>{t('export.transcript')}</button>
           <button className="b b-ghost" onClick={() => downloadFile('/student/export.xlsx', 'acu-record.xlsx')}>{t('export.record')}</button>
           <button className="b b-primary" onClick={() => window.print()}>🖨️ {t('transcript.print')}</button>
+          <button className="b b-ghost" onClick={() => issue('transcript')}>{t('feat.signedTranscript')}</button>
+          <button className="b b-ghost" onClick={() => issue('enrollment')}>{t('feat.enrollmentCert')}</button>
         </div>
       </div>
 
+      {issued && <p className="no-print"><a href={`/verify/${issued}`}>{t('feat.verify')} {issued}</a></p>}
       <div className="print-head">
         <img src="/assets/acu-crest.png" alt="" />
         <h2>{t('transcript.title')}</h2>
