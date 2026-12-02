@@ -4,6 +4,7 @@ import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { LoadError, Loading, Tag } from '../../components/ui';
+import { Avatar, Meter, RiskChip, StatCard } from '../../components/ds';
 
 export default function AdvisorHome() {
   const { t, pick } = useLanguage();
@@ -17,32 +18,93 @@ export default function AdvisorHome() {
   }
   if (students.loading) return <Loading />;
   if (students.error) return <LoadError error={students.error} onRetry={students.reload} />;
+  const rows = students.data || [];
+  const waiting = pending.data || [];
+  const atRisk = rows.filter((student) => student.highRisk > 0);
   return (
-    <div className="stack">
-      <h2 className="m0">{t('portal.advisor')}</h2>
-      {msg && <p className="muted">{msg}</p>}
-      <section className="portal-card">
-        <h3 className="m0">{t('portal.pendingReg')}</h3>
-        {(pending.data || []).length === 0 && <p className="muted">{t('portal.none')}</p>}
-        {(pending.data || []).map((row) => (
-          <div key={row.id} className="row between">
-            <span>{row.student_code} · {row.code} {pick(row.name_ar, row.name_en)}</span>
-            <span>
-              <button type="button" className="b b-primary" onClick={() => decide(row.id, 'approved')}>{t('portal.approve')}</button>
-              <button type="button" className="b b-ghost" onClick={() => decide(row.id, 'rejected')}>{t('portal.reject')}</button>
-            </span>
+    <div className="v3-split">
+      <div className="stack">
+        {msg && <p className="muted">{msg}</p>}
+        <div className="v3-kpis">
+          <StatCard label={t('ui.assigned')} value={rows.length} />
+          <StatCard label={t('portal.pendingReg')} value={waiting.length} />
+          <StatCard label={t('pred.atRisk')} value={atRisk.length} />
+          <StatCard label={t('ui.warningsIssued')} value={rows.reduce((sum, student) => sum + (student.warnings || 0), 0)} />
+        </div>
+        <section className="v3-panel">
+          <h3>{t('ui.myStudents')}</h3>
+          <div className="table-wrap">
+            <table className="table table-cards">
+              <thead>
+                <tr>
+                  <th>{t('col.student')}</th>
+                  <th>GPA</th>
+                  <th>{t('stat.creditsEarned')}</th>
+                  <th>{t('ui.risk')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((student) => {
+                  const risk = student.highRisk > 0 ? 'high' : Number(student.cgpa) > 0 && Number(student.cgpa) < 2 ? 'medium' : 'low';
+                  return (
+                    <tr key={student.id}>
+                      <td data-label={t('col.student')}>
+                        <div className="v3-person">
+                          <Avatar name={pick(student.full_name_ar, student.full_name_en)} />
+                          <div>
+                            <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
+                            <small><bdi>{student.student_code}</bdi></small>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="GPA">{student.cgpa ?? '—'} <Meter value={student.cgpa == null ? null : Number(student.cgpa) * 25} /></td>
+                      <td data-label={t('stat.creditsEarned')}>{student.credits_earned ?? '—'}</td>
+                      <td data-label={t('ui.risk')}><RiskChip risk={risk}>{t('pred.' + risk)}</RiskChip></td>
+                      <td data-label=""><Link to={`/advisor/students/${student.id}`}>{t('ui.viewPlan')}</Link></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </section>
-      <div className="portal-stats">
-        {(students.data || []).map((student) => (
-          <Link key={student.id} className="portal-card" to={`/advisor/students/${student.id}`}>
-            <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
-            <div className="muted"><bdi>{student.student_code}</bdi> · GPA {student.cgpa ?? '—'}</div>
-            {student.highRisk > 0 && <Tag kind="err">{t('pred.high')} {student.highRisk}</Tag>}
-          </Link>
-        ))}
+        </section>
       </div>
+      <aside className="stack">
+        <section className="v3-panel">
+          <h3>{t('ui.requests')}</h3>
+          {waiting.length === 0 && <p className="muted">{t('portal.none')}</p>}
+          {waiting.map((row) => (
+            <div key={row.id} className="stack">
+              <div className="v3-person">
+                <Avatar name={pick(row.full_name_ar, row.full_name_en)} />
+                <div>
+                  <strong>{pick(row.full_name_ar, row.full_name_en)}</strong>
+                  <small>{row.code} {pick(row.name_ar, row.name_en)}</small>
+                </div>
+              </div>
+              <div className="v3-actions">
+                <button type="button" className="b b-primary" onClick={() => decide(row.id, 'approved')}>{t('portal.approve')}</button>
+                <button type="button" className="b b-ghost" onClick={() => decide(row.id, 'rejected')}>{t('portal.reject')}</button>
+              </div>
+            </div>
+          ))}
+        </section>
+        <section className="v3-panel">
+          <h3>{t('pred.atRisk')}</h3>
+          {atRisk.length === 0 && <p className="muted">{t('pred.atRiskNone')}</p>}
+          {atRisk.map((student) => (
+            <Link key={student.id} className="v3-person" to={`/advisor/students/${student.id}`}>
+              <Avatar name={pick(student.full_name_ar, student.full_name_en)} />
+              <div>
+                <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
+                <small>GPA {student.cgpa ?? '—'} · {t('pred.high')} {student.highRisk}</small>
+              </div>
+              <RiskChip risk="high">{t('pred.high')}</RiskChip>
+            </Link>
+          ))}
+        </section>
+      </aside>
     </div>
   );
 }

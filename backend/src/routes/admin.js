@@ -54,7 +54,10 @@ router.get('/stats', async (req, res) => {
     })(),
     recent_classes: await (async () => {
       const [rows] = await db.query(
-        `SELECT o.id, c.code, c.name_ar, c.name_en, u.full_name_ar, u.full_name_en
+        `SELECT o.id, c.code, c.name_ar, c.name_en, u.full_name_ar, u.full_name_en,
+                (SELECT day_of_week FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS day_of_week,
+                (SELECT start_time FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS start_time,
+                (SELECT room FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS room
          FROM course_offerings o
          JOIN courses c ON c.id = o.course_id
          LEFT JOIN users u ON u.id = o.instructor_id

@@ -5,6 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
 import { AtRiskList } from '../../components/AtRiskList';
 import CourseStudio from '../../components/CourseStudio';
+import { Avatar, Gauge, Meter, RiskChip, StatusChip, Tabs } from '../../components/ds';
 import { Alert, LoadError, Loading, Tag } from '../../components/ui';
 import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
@@ -101,6 +102,10 @@ export default function OfferingRoster() {
   const { t, pick } = useLanguage();
   const { data, error, loading, reload } = useFetch(`/instructor/offerings/${id}/roster`);
   const sessions = useFetch(`/attendance/offering/${id}/sessions`);
+  const overview = useFetch(`/coursework/offerings/${id}/overview`);
+  const openId = (sessions.data || []).find((session) => session.status === 'open')?.id;
+  const live = useFetch(openId ? `/attendance/sessions/${openId}` : null);
+  const [tab, setTab] = useState('attendance');
   const [edits, setEdits] = useState({});
   const [msg, setMsg] = useState(null);
   const { toast } = useFeedback();
@@ -165,18 +170,125 @@ export default function OfferingRoster() {
     }
   }
 
+  const present = live.data?.present ?? 0;
+  const total = live.data?.total || students.length || 0;
+  const livePct = total ? Math.round((present / total) * 100) : null;
+  const riskByStudent = new Map((overview.data?.students || []).map((student) => [student.id, student.course]));
+  const statusByStudent = new Map((live.data?.students || []).map((student) => [student.student_id, student.status || 'absent']));
+  async function mark(studentId, status) {
+    if (!openId) return;
+    await api.put(`/attendance/sessions/${openId}/students/${studentId}`, { status });
+    live.reload();
+    sessions.reload();
+  }
+  async function startSession() {
+    const response = await api.post('/attendance/sessions', { offering_id: Number(id) });
+    sessions.reload();
+    if (response.data?.id) navigate(`/doctor/attendance/${response.data.id}`);
+  }
+  async function endSession() {
+    if (!openId) return;
+    await api.post(`/attendance/sessions/${openId}/close`);
+    sessions.reload();
+    live.reload();
+  }
+
   return (
     <>
-      <div className="card">
-        <div className="row between">
-          <h2 className="m0">{offering.code} — {pick(offering.name_ar, offering.name_en)}</h2>
-          <Link to="/doctor">← {t('nav.myCourses')}</Link>
+      <div className="v3-row-between">
+        <p className="muted m0">{offering.code} · {pick(offering.name_ar, offering.name_en)} · {offering.section || ''}</p>
+        <Link to="/doctor">{t('nav.myCourses')}</Link>
+      </div>
+      <Alert type={msg?.type}>{msg?.text}</Alert>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'attendance', label: t('nav.attendance') },
+          { id: 'grades', label: t('nav.grades') },
+          { id: 'assignments', label: t('portal.assignments') },
+          { id: 'quizzes', label: t('portal.quizzes') },
+          { id: 'materials', label: t('portal.materials') },
+          { id: 'announcements', label: t('ann.title') },
+        ]}
+      />
+      {tab === 'attendance' && (
+        <div className="v3-split">
+          <div className="stack">
+            <section className="v3-panel v3-live">
+              <div>
+                <h3>{t('ui.liveSession')}</h3>
+                <Gauge value={livePct} caption={total ? `${present} / ${total}` : '—'} sub={livePct == null ? t('ui.noSession') : `${livePct}%`} />
+              </div>
+              <div>
+                <strong>{t('ui.sessionQr')}</strong>
+                <p className="muted">{t('ui.beaconReady')}</p>
+                {openId ? (
+                  <button type="button" className="b b-primary" disabled={qrBusy === openId} onClick={() => openQr(openId)}>{t('doc.generateQr')}</button>
+                ) : (
+                  <button type="button" className="b b-primary" onClick={startSession}>{t('ui.startSession')}</button>
+                )}
+              </div>
+              <div>
+                <strong>{t('ui.beacon')}</strong>
+                <p className="muted">{openId ? t('ui.beaconReady') : t('ui.noSession')}</p>
+              </div>
+              {openId && <button type="button" className="b b-ghost" onClick={endSession}>{t('ui.endSession')}</button>}
+            </section>
+            <section className="v3-panel">
+              <div className="table-wrap">
+                <table className="table table-cards">
+                  <thead>
+                    <tr>
+                      <th>{t('col.student')}</th>
+                      <th>{t('nav.attendance')}</th>
+                      <th>%</th>
+                      <th>{t('ui.predicted')}</th>
+                      <th>{t('ui.risk')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {students.map((student) => {
+                      const pct = total_sessions ? Math.round((student.attended / total_sessions) * 100) : null;
+                      const course = riskByStudent.get(student.student_id);
+                      const status = statusByStudent.get(student.student_id) || 'absent';
+                      return (
+                        <tr key={student.enrollment_id}>
+                          <td data-label={t('col.student')}>
+                            <div className="v3-person">
+                              <Avatar name={pick(student.full_name_ar, student.full_name_en)} />
+                              <div>
+                                <strong>{pick(student.full_name_ar, student.full_name_en)}</strong>
+                                <small><bdi>{student.student_code}</bdi></small>
+                              </div>
+                            </div>
+                          </td>
+                          <td data-label={t('nav.attendance')}>
+                            <StatusChip
+                              status={openId ? status : 'none'}
+                              onChange={openId ? (value) => mark(student.student_id, value) : undefined}
+                              options={['present', 'late', 'absent', 'excused'].map((value) => ({ value, label: t('ui.st.' + value) }))}
+                            >
+                              {t('ui.st.' + (openId ? status : 'absent'))}
+                            </StatusChip>
+                          </td>
+                          <td data-label="%">{pct == null ? '—' : <>{pct}% <Meter value={pct} /></>}</td>
+                          <td data-label={t('ui.predicted')}>{course?.letter || student.letter || '—'}</td>
+                          <td data-label={t('ui.risk')}>{course ? <RiskChip risk={course.risk}>{t('pred.' + course.risk)}</RiskChip> : '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+          <AtRiskList offeringId={id} />
         </div>
-        <Alert type={msg?.type}>{msg?.text}</Alert>
+      )}
+      {tab === 'grades' && (
+      <div className="card">
         <p className="muted small">{t('roster.hint')}</p>
-        <AtRiskList offeringId={id} />
-        <CourseStudio offeringId={id} />
-        <CourseTools offeringId={id} onMessage={(text, type) => { setMsg({ type, text }); toast({ type, message: text }); }} />
 
         {native ? (
           <div className="native-stack">
@@ -249,7 +361,16 @@ export default function OfferingRoster() {
           <button className="b b-ghost" disabled={dirty} onClick={publish}>{t('roster.publish')}</button>
         </div>
       </div>
+      )}
 
+      {(tab === 'assignments' || tab === 'quizzes' || tab === 'materials') && <CourseStudio offeringId={id} />}
+      {tab === 'announcements' && (
+        <div className="v3-panel">
+          <CourseTools offeringId={id} onMessage={(text, type) => { setMsg({ type, text }); toast({ type, message: text }); }} />
+        </div>
+      )}
+
+      {tab === 'attendance' && (
       <div className="card gap-top">
         <h3 className="m0">{t('att.history')}</h3>
         {sessions.loading ? <Loading /> : sessions.error || sessions.data == null ? <LoadError error={sessions.error} onRetry={sessions.reload} /> : native ? (
@@ -295,6 +416,7 @@ export default function OfferingRoster() {
           </div>
         )}
       </div>
+      )}
     </>
   );
 }

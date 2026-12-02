@@ -1,69 +1,133 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { errorText } from '../utils/format';
+import AssistantBlocks, { MarkdownText } from './AssistantBlocks';
 
 const LIMIT = 500;
 
+function pageContext(pathname) {
+  const offering = pathname.match(/\/doctor\/offerings\/(\d+)/);
+  const student = pathname.match(/\/advisor\/students\/(\d+)/);
+  return {
+    path: pathname,
+    offeringId: offering ? Number(offering[1]) : null,
+    studentId: student ? Number(student[1]) : null,
+  };
+}
+
 export default function ChatWidget() {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [remaining, setRemaining] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [error, setError] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [insights, setInsights] = useState([]);
   const [votes, setVotes] = useState({});
+  const page = pageContext(location.pathname);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || !user) return undefined;
     let alive = true;
     api.get('/chat/history').then((response) => {
       if (!alive) return;
       setMessages(response.data.messages || []);
       setRemaining(response.data.remaining);
+      setSuggestions(response.data.suggestions || []);
+      setInsights(response.data.insights || []);
     }).catch((err) => { if (alive) setError(errorText(err, t)); });
     return () => { alive = false; };
-  }, [open, t]);
+  }, [open, t, user, location.pathname]);
 
-  if (!user || user.role !== 'student') return null;
+  if (!user || !['student', 'instructor', 'advisor'].includes(user.role)) return null;
 
-  async function send(message) {
+  async function send(message, confirm) {
     const value = String(message || '').trim().slice(0, LIMIT);
-    if (!value || busy) return;
+    if ((!value && !confirm) || busy) return;
     setBusy(true);
+    setTyping(true);
     setError('');
     setText('');
-    setSuggestions([]);
-    setMessages((current) => [...current, { role: 'user', content: value }]);
+    if (value) setMessages((current) => [...current, { role: 'user', content: value }]);
+    const draft = { role: 'assistant', content: '', blocks: [] };
+    setMessages((current) => [...current, draft]);
     try {
-      const response = await api.post('/chat', { message: value });
-      setMessages((current) => [...current, { role: 'assistant', content: response.data.reply, id: response.data.message_id }]);
-      setRemaining(response.data.remaining);
-      setSuggestions(response.data.suggestions || []);
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${api.defaults.baseURL}/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: value, page, confirm }),
+      });
+      if (!response.ok || !response.body) throw new Error('STREAM');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let assembled = '';
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += decoder.decode(chunk.value, { stream: true });
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() || '';
+        for (const part of parts) {
+          const line = part.split('\n').find((item) => item.startsWith('data: '));
+          if (!line) continue;
+          const event = JSON.parse(line.slice(6));
+          if (event.type === 'typing') setTyping(true);
+          if (event.type === 'delta') {
+            assembled += event.text;
+            setTyping(false);
+            setMessages((current) => current.map((item, index) => index === current.length - 1 ? { ...item, content: assembled } : item));
+          }
+          if (event.type === 'done') {
+            setTyping(false);
+            setRemaining(event.remaining);
+            setSuggestions(event.suggestions || []);
+            setInsights(event.insights || []);
+            setMessages((current) => current.map((item, index) => index === current.length - 1
+              ? { role: 'assistant', content: event.reply || assembled, blocks: event.blocks || [], id: event.message_id }
+              : item));
+          }
+        }
+      }
     } catch (err) {
       setError(errorText(err, t));
+      setMessages((current) => current.slice(0, -1));
     } finally {
       setBusy(false);
+      setTyping(false);
     }
+  }
+
+  function listen() {
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Speech) {
+      setError(t('asst.noVoice'));
+      return;
+    }
+    const recognition = new Speech();
+    recognition.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
+    recognition.onresult = (event) => {
+      const said = event.results?.[0]?.[0]?.transcript || '';
+      setText(said.slice(0, LIMIT));
+    };
+    recognition.start();
   }
 
   async function vote(messageId, value) {
-    if (!messageId) return;
     setVotes((current) => ({ ...current, [messageId]: value }));
-    try {
-      await api.post('/chat/feedback', { message_id: messageId, vote: value });
-    } catch (err) {
-      setError(errorText(err, t));
-    }
+    try { await api.post('/chat/feedback', { message_id: messageId, vote: value }); } catch (err) { setError(errorText(err, t)); }
   }
 
-  const chips = suggestions.length
-    ? suggestions
-    : [t('chat.suggest.schedule'), t('chat.suggest.grades'), t('chat.suggest.absence'), t('chat.suggest.graduation'), t('chat.suggest.register')];
+  const chips = suggestions.length ? suggestions : [t('chat.suggest.schedule'), t('chat.suggest.absence')];
 
   return (
     <div className="chat-dock">
@@ -74,13 +138,20 @@ export default function ChatWidget() {
             <button type="button" className="b b-ghost" onClick={() => setOpen(false)}>{t('native.close')}</button>
           </div>
           {remaining != null && <p className="muted small">{t('chat.remaining')}: {remaining}</p>}
+          {insights.length > 0 && (
+            <div className="asst-card">
+              <strong>{t('asst.insights')}</strong>
+              {insights.map((item) => <p key={(item.code || '') + (item.kind || item.text)}>{item.text || (item.kind === 'absence' ? `${item.code} ${t('asst.near')}` : `${item.code} ${t('pred.high')} ${item.letter || ''}`)}</p>)}
+            </div>
+          )}
           <div className="chat-log">
             {messages.length === 0 && <p className="muted small">{t('chat.empty')}</p>}
             {messages.map((item, index) => (
               <div key={item.id || `${item.role}-${index}`} className={`chat-row${item.role === 'user' ? ' is-user' : ''}`}>
                 {item.role !== 'user' && <span className="chat-avatar" aria-hidden="true">U</span>}
                 <div>
-                  <p className={`chat-bubble${item.role === 'user' ? ' is-user' : ''}`}>{item.content}</p>
+                  {item.role === 'assistant' ? <MarkdownText text={item.content} /> : <p className="chat-bubble is-user">{item.content}</p>}
+                  {item.role === 'assistant' && <AssistantBlocks blocks={item.blocks} onConfirm={(block) => send(t('asst.confirm'), { tool: block.tool, args: block.args })} />}
                   {item.role === 'assistant' && item.id && (
                     <span className="row">
                       <button type="button" className="b b-ghost" aria-pressed={votes[item.id] === 1} onClick={() => vote(item.id, 1)}>👍</button>
@@ -90,17 +161,17 @@ export default function ChatWidget() {
                 </div>
               </div>
             ))}
+            {typing && <p className="muted small">{t('asst.typing')}</p>}
           </div>
           {error && <p className="error">{error}</p>}
-          {(suggestions.length > 0 || messages.length === 0) && (
-            <div className="chat-chips">
-              {chips.map((item) => (
-                <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
-              ))}
-            </div>
-          )}
+          <div className="chat-chips">
+            {chips.map((item) => (
+              <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
+            ))}
+          </div>
           <form className="row" onSubmit={(event) => { event.preventDefault(); send(text); }}>
             <input maxLength={LIMIT} value={text} onChange={(event) => setText(event.target.value.slice(0, LIMIT))} placeholder={t('chat.placeholder')} aria-label={t('nav.chat')} />
+            <button type="button" className="b b-ghost" onClick={listen} aria-label={t('asst.voice')}>{t('asst.voice')}</button>
             <button className="b b-primary" disabled={busy || !text.trim()}>{t('chat.send')}</button>
           </form>
           <div className="chat-meta">
@@ -110,7 +181,7 @@ export default function ChatWidget() {
         </section>
       )}
       <button type="button" className="chat-launcher b b-primary" onClick={() => setOpen((value) => !value)}>
-        {t('nav.chat')}
+        ✦ {t('nav.chat')}
       </button>
     </div>
   );

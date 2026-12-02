@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './portal.css';
+import './ui.css';
 import './native/native.css';
 import App from './App.jsx';
 

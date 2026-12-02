@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
-import { LoadError, Loading, Stat } from '../../components/ui';
+import { LoadError, Loading } from '../../components/ui';
+import { Gauge, StatCard } from '../../components/ds';
 import { isNativeApp } from '../../native/platform';
 import { AdminHomeNative } from '../../native/views';
 import { downloadFile } from '../../utils/download';
@@ -34,40 +35,54 @@ export default function AdminHome() {
       {isNativeApp() && <AdminHomeNative data={data} />}
       {!isNativeApp() && (
     <>
-      <div className="card">
-        <h2 className="m0">{t('nav.dashboard')}</h2>
-        <p className="muted">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
-      </div>
-      <div className="grid-3 gap-top">
-        <Stat label={t('role.student')} value={data.students} />
-        <Stat label={t('role.instructor')} value={data.instructors} />
-        <Stat label={t('role.advisor')} value={data.advisors ?? 0} />
-        <Stat label={t('stat.courses')} value={data.courses} />
-        <Stat label={t('portal.rooms')} value={data.rooms ?? 0} />
-        <Stat
-          label={t('stat.activeOfferings')}
-          value={data.offerings}
-          hint={data.semester ? pick(data.semester.name_ar, data.semester.name_en) : t('admin.currentSemester')}
-        />
-        <Stat label={t('stat.enrollments')} value={data.enrollments} hint={t('admin.currentSemester')} />
-        <Stat label={t('admin.attendanceRate')} value={rate == null ? '—' : `${rate}%`} />
-        <Stat label={t('admin.averageGrade')} value={data.average_grade ?? '—'} />
-        <Stat label={t('admin.openSessions')} value={data.open_sessions ?? 0} />
-      </div>
-      <div className="portal-card gap-top">
-        <h3 className="m0">{t('portal.quick')}</h3>
-        <div className="row">
-          <Link className="b b-primary" to="/admin/users">{t('nav.users')}</Link>
-          <Link className="b b-ghost" to="/admin/catalog">{t('nav.manageCatalog')}</Link>
-          <Link className="b b-ghost" to="/admin/offerings">{t('nav.offerings')}</Link>
-          <Link className="b b-ghost" to="/admin/rooms">{t('portal.rooms')}</Link>
+      <div className="v3-split">
+        <div className="stack">
+          <p className="muted m0">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
+          <div className="v3-kpis">
+            <StatCard label={t('role.student')} value={data.students} />
+            <StatCard label={t('role.instructor')} value={data.instructors} />
+            <StatCard label={t('role.advisor')} value={data.advisors ?? 0} />
+            <StatCard label={t('stat.courses')} value={data.courses} />
+            <StatCard label={t('portal.rooms')} value={data.rooms ?? 0} />
+          </div>
+          <section className="v3-panel">
+            <h3>{t('portal.quick')}</h3>
+            <div className="v3-actions">
+              <Link className="b b-primary" to="/admin/users">{t('nav.users')}</Link>
+              <Link className="b b-primary" to="/admin/catalog">{t('nav.manageCatalog')}</Link>
+              <Link className="b b-primary" to="/admin/users">{t('portal.assign')}</Link>
+              <Link className="b b-primary" to="/admin/offerings">{t('nav.offerings')}</Link>
+              <Link className="b b-primary" to="/admin/rooms">{t('portal.rooms')}</Link>
+            </div>
+          </section>
+          <section className="v3-panel">
+            <h3>{t('portal.recent')}</h3>
+            <div className="table-wrap">
+              <table className="table table-cards">
+                <thead><tr><th>{t('col.course')}</th><th>{t('role.instructor')}</th><th>{t('col.schedule')}</th><th>{t('portal.rooms')}</th></tr></thead>
+                <tbody>
+                  {(data.recent_classes || []).map((row) => (
+                    <tr key={row.id}>
+                      <td data-label={t('col.course')}><strong>{row.code}</strong> {pick(row.name_ar, row.name_en)}</td>
+                      <td data-label={t('role.instructor')}>{pick(row.full_name_ar, row.full_name_en) || '—'}</td>
+                      <td data-label={t('col.schedule')}>{row.day_of_week || '—'} {row.start_time ? String(row.start_time).slice(0, 5) : ''}</td>
+                      <td data-label={t('portal.rooms')}>{row.room || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
-      </div>
-      <div className="portal-card gap-top">
-        <h3 className="m0">{t('portal.recent')}</h3>
-        {(data.recent_classes || []).map((row) => (
-          <p key={row.id}>{row.code} {pick(row.name_ar, row.name_en)} · {pick(row.full_name_ar, row.full_name_en) || '—'}</p>
-        ))}
+        <aside className="stack">
+          <section className="v3-panel">
+            <h3>{t('ui.system')}</h3>
+            <Gauge value={rate} caption={rate == null ? '—' : `${rate}%`} sub={t('ui.overall')} />
+            <p className="muted">{t('admin.openSessions')}: {data.open_sessions ?? 0}</p>
+            <p className="muted">{t('admin.averageGrade')}: {data.average_grade ?? '—'}</p>
+            <p className="muted">{t('stat.enrollments')}: {data.enrollments}</p>
+          </section>
+        </aside>
       </div>
       </>
       )}

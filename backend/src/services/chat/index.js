@@ -3,7 +3,9 @@ const { HttpError } = require('../../utils/errors');
 const { predictForStudent } = require('../predictor');
 const { planFor } = require('../advisor');
 const { answerFromContext } = require('./rules');
-const { completeChat, systemPrompt } = require('./llm');
+const { completeWithTools } = require('./llm');
+const { selectTools, ALLOWED, allowed } = require('./selectTools');
+const { executeTool, insightsFor } = require('./tools');
 
 function dailyLimit() {
   const n = Number(process.env.CHAT_DAILY_LIMIT);
@@ -76,39 +78,129 @@ async function reserveMessage(studentId) {
 
 async function recentHistory(studentId) {
   const [rows] = await db.query(
-    `SELECT id, role, content, created_at FROM chat_messages
+    `SELECT id, role, content, payload_json, created_at FROM chat_messages
      WHERE student_id = ? ORDER BY id DESC LIMIT 30`,
     [studentId]
   );
   return rows.reverse();
 }
 
-async function answerStudent(studentId, message) {
-  const usage = await reserveMessage(studentId);
-  const context = await studentContext(studentId);
-  const history = await recentHistory(studentId);
-  const llm = await completeChat({
-    system: systemPrompt(context),
-    history: history.filter((row) => row.role === 'user' || row.role === 'assistant').map((row) => ({
-      role: row.role,
-      content: row.content,
-    })),
-    message,
-  });
-  const ruled = llm ? null : answerFromContext(message, context);
-  const reply = llm || ruled.reply;
-  await db.query('INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?)', [studentId, 'user', message]);
-  const [assistant] = await db.query(
-    'INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?)',
-    [studentId, 'assistant', reply]
+async function reserveActor(actor) {
+  if (actor.role === 'student') return reserveMessage(actor.id);
+  const limit = dailyLimit();
+  try {
+    const [[before]] = await db.query(
+      'SELECT message_count FROM assistant_usage WHERE user_id = ? AND usage_date = CURDATE()',
+      [actor.id]
+    );
+    if (before && Number(before.message_count) >= limit) {
+      throw new HttpError(429, 'CHAT_LIMIT', { limit, used: Number(before.message_count) });
+    }
+    await db.query(
+      `INSERT INTO assistant_usage (user_id, usage_date, message_count) VALUES (?, CURDATE(), 1)
+       ON DUPLICATE KEY UPDATE message_count = message_count + 1`,
+      [actor.id]
+    );
+    const [[after]] = await db.query(
+      'SELECT message_count FROM assistant_usage WHERE user_id = ? AND usage_date = CURDATE()',
+      [actor.id]
+    );
+    return { limit, used: Number(after.message_count), remaining: Math.max(0, limit - Number(after.message_count)) };
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    if (error.code === 'ER_NO_SUCH_TABLE') return { limit, used: 0, remaining: limit };
+    throw error;
+  }
+}
+
+async function insertMessage(actor, role, content, blocks) {
+  const payload = blocks ? JSON.stringify(blocks) : null;
+  if (actor.role === 'student') {
+    try {
+      const [created] = await db.query(
+        'INSERT INTO chat_messages (student_id, role, content, payload_json) VALUES (?,?,?,?)',
+        [actor.id, role, content, payload]
+      );
+      return created.insertId;
+    } catch (error) {
+      if (error.code !== 'ER_BAD_FIELD_ERROR') throw error;
+      const [created] = await db.query(
+        'INSERT INTO chat_messages (student_id, role, content) VALUES (?,?,?)',
+        [actor.id, role, content]
+      );
+      return created.insertId;
+    }
+  }
+  const [created] = await db.query(
+    'INSERT INTO assistant_messages (user_id, role, content, payload_json) VALUES (?,?,?,?)',
+    [actor.id, role, content, payload]
   );
+  return created.insertId;
+}
+
+function suggestionsFor(actor, page = {}) {
+  const path = String(page.path || '');
+  if (actor.role === 'instructor') {
+    return path.includes('/doctor/offerings/')
+      ? ['Show at-risk students', 'Attendance summary for this course']
+      : ['Show my courses', 'Show at-risk students'];
+  }
+  if (actor.role === 'advisor') {
+    return ['Which students need warnings?', 'Pending registrations'];
+  }
+  if (path.includes('grades')) return ['What is my GPA?', 'If I get B in my courses, what is my GPA?'];
+  if (path.includes('attendance')) return ['What is my attendance percentage?', 'Which course is near the absence limit?'];
+  return ['What is my attendance percentage?', 'What courses should I register for?', 'When is my next lecture?', 'Build a study plan'];
+}
+
+async function answerActor(actor, message, options = {}) {
+  if (options.confirm?.tool) {
+    const result = await executeTool(actor, options.confirm.tool, options.confirm.args || {}, { confirmed: true });
+    const messageId = await insertMessage(actor, 'assistant', result.reply, result.blocks);
+    return { ...result, message_id: messageId, suggestions: suggestionsFor(actor, options.page), provider: 'tools', insights: [] };
+  }
+  const usage = await reserveActor(actor);
+  const toolDefs = (ALLOWED[actor.role] || []).map((name) => ({
+    type: 'function',
+    function: { name, description: name, parameters: { type: 'object', properties: {} } },
+  }));
+  const llm = await completeWithTools({ message, tools: toolDefs });
+  const calls = llm?.calls?.length ? llm.calls.filter((call) => allowed(actor.role, call.name)) : selectTools(message, actor.role, options.page || {});
+  const blocks = [];
+  const replies = [];
+  if (llm?.text) replies.push(llm.text);
+  for (const call of calls) {
+    try {
+      const result = await executeTool(actor, call.name, { ...(call.args || {}), message }, {});
+      blocks.push(...(result.blocks || []));
+      if (result.reply) replies.push(result.reply);
+    } catch (error) {
+      if (error.code === 'FORBIDDEN') replies.push('That is outside your access.');
+      else throw error;
+    }
+  }
+  let reply = replies.filter(Boolean).join('\n');
+  if (!reply && actor.role === 'student') {
+    const context = await studentContext(actor.id);
+    const ruled = answerFromContext(message, context);
+    reply = typeof ruled === 'string' ? ruled : ruled.reply;
+  }
+  if (!reply) reply = 'I can help with the records you are allowed to see.';
+  await insertMessage(actor, 'user', message, null);
+  const messageId = await insertMessage(actor, 'assistant', reply, blocks);
   return {
     reply,
-    message_id: assistant.insertId,
-    suggestions: ruled ? ruled.suggestions : [],
+    blocks,
+    message_id: messageId,
+    suggestions: suggestionsFor(actor, options.page),
+    insights: await insightsFor(actor),
     provider: llm ? 'llm' : 'rules',
     ...usage,
   };
 }
 
-module.exports = { answerStudent, recentHistory, dailyLimit, studentContext };
+async function answerStudent(studentId, message) {
+  return answerActor({ id: studentId, role: 'student' }, message, {});
+}
+
+module.exports = { answerStudent, answerActor, recentHistory, dailyLimit, studentContext, suggestionsFor };

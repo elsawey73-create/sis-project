@@ -116,6 +116,7 @@ async function patchFeatures(conn) {
   await addColumn(conn, 'attendance_records', 'device_signals', 'VARCHAR(128) NULL');
   await addColumn(conn, 'attendance_records', 'marked_by', 'INT NULL');
   await addColumn(conn, 'enrollments', 'approval', "ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved'");
+  await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
   await addColumn(conn, 'offering_meetings', 'room_id', 'INT NULL');
   const [[roleCol]] = await conn.query(
     `SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS

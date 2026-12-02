@@ -1,8 +1,7 @@
 import { useLanguage } from '../context/LanguageContext';
 import useFetch from '../hooks/useFetch';
-import { LoadError, Tag } from './ui';
-
-const RISK = { low: 'ok', medium: 'warn', high: 'err' };
+import { LoadError } from './ui';
+import { Avatar, RiskChip } from './ds';
 
 export function AtRiskList({ offeringId }) {
   const { t, pick } = useLanguage();
@@ -11,18 +10,19 @@ export function AtRiskList({ offeringId }) {
   if (list.error) return <LoadError error={list.error} onRetry={list.reload} />;
   const rows = list.data || [];
   return (
-    <section className="gap-top">
-      <h3 className="m0">{t('pred.atRisk')}</h3>
+    <section className="v3-panel">
+      <div className="v3-row-between"><h3>{t('pred.atRisk')}</h3></div>
       {rows.length === 0 && <p className="muted small">{t('pred.atRiskNone')}</p>}
-      <div className="native-stack">
+      <div className="stack">
         {rows.map((row) => (
-          <article key={row.id} className="native-card">
-            <div className="native-card-top">
+          <article key={row.id}>
+            <div className="v3-person">
+              <Avatar name={pick(row.full_name_ar, row.full_name_en)} />
               <div>
                 <strong>{pick(row.full_name_ar, row.full_name_en)}</strong>
-                <div className="muted small"><bdi>{row.student_code}</bdi> · {row.course.letter} {row.course.predictedTotal}</div>
+                <small><bdi>{row.student_code}</bdi> · {row.course.letter}</small>
               </div>
-              <Tag kind={RISK[row.course.risk] || 'muted'}>{t('pred.' + row.course.risk)}</Tag>
+              <RiskChip risk={row.course.risk}>{t('pred.' + row.course.risk)}</RiskChip>
             </div>
             {row.course.reasons.length > 0 && (
               <p className="muted small">{row.course.reasons.map((reason) => t('pred.reason.' + reason)).join(' · ')}</p>

@@ -1,136 +1,112 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
-import { GRADUATION_HOURS, REGULAR_LOAD_HOURS, formatHours, graduationProgress } from '../utils/academic';
-import { LoadError, Loading, Tag } from './ui';
+import useFetch from '../hooks/useFetch';
+import { GRADUATION_HOURS, formatHours } from '../utils/academic';
+import { LoadError, Loading } from './ui';
+import { Avatar, Gauge, Meter, RiskChip, StatCard } from './ds';
 
-function Metric({ native, label, value, phrase, span }) {
-  const valueClass = phrase ? ' is-phrase' : '';
-  if (native) {
-    return (
-      <article className={`native-metric native-card${span ? ' home-span' : ''}`}>
-        <div className={`native-metric-value${valueClass}`}>{value}</div>
-        <div className="native-metric-label">{label}</div>
-      </article>
-    );
-  }
-  return (
-    <div className={`stat${span ? ' home-span' : ''}`}>
-      <div className={`stat-value${valueClass}`}>{value}</div>
-      <div className="stat-label">{label}</div>
-    </div>
-  );
+function hhmm(value) {
+  return String(value || '').slice(0, 5);
 }
 
-function HoursValue({ current }) {
-  const { t } = useLanguage();
-  return (
-    <span className="home-hours">
-      <bdi>{current}</bdi>
-      <span>{t('home.outOf')}</span>
-      <bdi>{REGULAR_LOAD_HOURS}</bdi>
-    </span>
-  );
-}
-
-export default function StudentOverview({ native, name, studentCode, department, summary, dashboard }) {
+export default function StudentOverview({ name, studentCode, department, summary, dashboard }) {
   const { t, pick } = useLanguage();
+  const predictions = useFetch('/predictions/me');
+  const exams = useFetch('/student/exams');
   const sum = summary.data;
-  const progress = sum ? graduationProgress(sum.standing?.credits_earned) : null;
-  const registered = sum ? formatHours(sum.current?.credits) : null;
-  const card = native ? 'native-card' : 'card';
-
+  const board = dashboard?.data;
+  if (summary.loading) return <Loading />;
+  if (summary.error || !sum) return <LoadError error={summary.error} onRetry={summary.reload} />;
+  const earned = formatHours(sum.standing?.credits_earned);
+  const courses = predictions.data?.courses || [];
   return (
-    <div className={native ? 'native-stack' : 'home-stack'}>
-      <section className={native ? 'native-hero native-card' : 'card home-identity'}>
-        <p className={native ? 'native-kicker' : 'home-kicker'}>{t('home.welcome')}</p>
-        <h2 className="m0">{name}</h2>
-        <p className="muted">
-          {t('student.code')}: <bdi>{studentCode || '—'}</bdi>
-          {' · '}
-          {t('student.department')}: {department || '—'}
-        </p>
-      </section>
-
-      {summary.loading ? <Loading /> : summary.error || !sum ? (
-        <LoadError error={summary.error} onRetry={summary.reload} />
-      ) : (
-        <>
-          <div className={native ? 'native-metrics home-metrics' : 'home-stats'}>
-            <Metric native={native} label={t('stat.cgpa')} value={sum.standing?.cgpa ?? '—'} />
-            <Metric native={native} label={t('stat.creditsEarned')} value={formatHours(sum.standing?.credits_earned)} />
-            <Metric
-              native={native}
-              span={native}
-              phrase
-              label={t('home.registeredHours')}
-              value={<HoursValue current={registered} />}
-            />
+    <div className="v3-split">
+      <div className="stack">
+        <p className="muted m0">{studentCode ? <bdi>{studentCode}</bdi> : null} {department ? ` · ${department}` : ''}</p>
+        <div className="v3-kpis">
+          <StatCard label={t('stat.cgpa')} value={sum.standing?.cgpa ?? '—'} />
+          <StatCard label={t('stat.creditsEarned')} value={`${earned} / ${GRADUATION_HOURS}`} hint={board ? `${t('portal.remainingHours')} ${board.creditsRemaining}` : null} />
+          <article className="v3-stat">
+            <Gauge value={board?.attendancePct} caption={board?.attendancePct == null ? '—' : `${board.attendancePct}%`} sub={t('home.attendance')} />
+          </article>
+          <article className="v3-stat">
+            <div className="v3-stat-label">{t('portal.passed')} / {t('portal.failed')}</div>
+            <div className="v3-stat-value">{board?.passed ?? '—'} <span className="muted">/ {board?.failed ?? '—'}</span></div>
+            <div className="v3-stat-hint">{t('portal.registered')}: {board?.registered ?? '—'}</div>
+          </article>
+        </div>
+        <section className="v3-panel">
+          <div className="v3-row-between">
+            <h3>{t('ui.todayLectures')}</h3>
+            <Link to="/student/schedule">{t('ui.viewAll')}</Link>
           </div>
-          <section className={card}>
-            <div className="home-progress-head">
-              <h3 className="m0">{t('home.graduation')}</h3>
-              <strong><bdi>{formatHours(progress.earned)}/{GRADUATION_HOURS}</bdi></strong>
+          {(board?.timetable || []).length === 0 && <p className="muted">{t('portal.none')}</p>}
+          {(board?.timetable || []).map((item, index) => (
+            <div key={`${item.code}-${index}`} className="v3-row-between">
+              <span>{hhmm(item.start_time)} · <strong>{item.code}</strong> {pick(item.name_ar, item.name_en)}</span>
+              <span>
+                <span className="v3-pill">{item.room || '—'}</span>
+                {item.building ? <span className="v3-pill">{item.building}</span> : null}
+              </span>
             </div>
-            <div
-              className="home-progress"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={GRADUATION_HOURS}
-              aria-valuenow={Math.min(progress.earned, GRADUATION_HOURS)}
-              aria-label={t('home.graduation')}
-            >
-              <span style={{ width: `${progress.percent}%` }} />
-            </div>
-          </section>
-        </>
-      )}
-
-      {dashboard?.data && (
-        <section className="portal-grid">
-          <div className="stack">
-            <div className="portal-stats">
-              <article className="portal-card"><p className="portal-kicker">{t('portal.passed')}</p><div className="portal-value">{dashboard.data.passed}</div></article>
-              <article className="portal-card"><p className="portal-kicker">{t('portal.failed')}</p><div className="portal-value">{dashboard.data.failed}</div></article>
-              <article className="portal-card"><p className="portal-kicker">{t('portal.registered')}</p><div className="portal-value">{dashboard.data.registered}</div></article>
-              <article className="portal-card"><p className="portal-kicker">{t('portal.remainingHours')}</p><div className="portal-value">{dashboard.data.creditsRemaining}</div></article>
-            </div>
-            <div className="portal-card">
-              <h3 className="m0">{t('portal.today')}</h3>
-              {dashboard.data.timetable.length === 0 && <p className="muted">{t('portal.none')}</p>}
-              {dashboard.data.timetable.map((item, index) => (
-                <article key={`${item.code}-${index}`} className="slot">
-                  <strong>{item.code}</strong> {pick(item.name_ar, item.name_en)}
-                  <div className="muted">{String(item.start_time).slice(0, 5)}–{String(item.end_time).slice(0, 5)} · {item.room}{item.building ? ` · ${item.building}` : ''}</div>
-                </article>
-              ))}
-            </div>
-            <div className="portal-card">
-              <h3 className="m0">{t('portal.assignments')}</h3>
-              {dashboard.data.pendingAssignments.length === 0 && <p className="muted">{t('portal.none')}</p>}
-              {dashboard.data.pendingAssignments.map((item) => <p key={item.id}>{item.code} · {item.title}</p>)}
-            </div>
-          </div>
-          <aside className="stack">
-            <article className="portal-card">
-              <p className="portal-kicker">{t('home.attendance')}</p>
-              <div className="ring" style={{ '--p': dashboard.data.attendancePct || 0 }}><span>{dashboard.data.attendancePct ?? '—'}%</span></div>
-            </article>
-            <article className="portal-card">
-              <h3 className="m0">{t('portal.notices')}</h3>
-              {dashboard.data.notices.length === 0 && <p className="muted">{t('portal.none')}</p>}
-              {dashboard.data.notices.map((item) => <p key={item.id}><Tag>{item.code}</Tag> {item.title}</p>)}
-            </article>
-          </aside>
+          ))}
         </section>
-      )}
-
-      <div className={native ? 'native-actions' : 'home-actions'}>
-        <Link className="b b-primary" to="/student/predictions">{t('nav.predictions')}</Link>
-        <Link className="b b-ghost" to="/student/plan">{t('portal.plan')}</Link>
-        <Link className="b b-ghost" to="/student/gpa">{t('portal.gpa')}</Link>
-        <Link className="b b-ghost" to="/student/profile">{t('profile.edit')}</Link>
-        <Link className="b b-ghost" to="/student/password">{t('password.change')}</Link>
+        <section className="v3-panel">
+          <h3>{t('ui.myCourses')}</h3>
+          <div className="table-wrap">
+            <table className="table table-cards">
+              <thead>
+                <tr>
+                  <th>{t('col.course')}</th>
+                  <th>{t('home.attendance')}</th>
+                  <th>{t('ui.predicted')}</th>
+                  <th>{t('ui.risk')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {courses.length === 0 && <tr><td colSpan={4} className="muted">{t('pred.none')}</td></tr>}
+                {courses.map((course) => {
+                  const pct = course.attendance?.totalSessions
+                    ? Math.round((course.attendance.attended / course.attendance.totalSessions) * 100)
+                    : null;
+                  return (
+                    <tr key={course.offeringId}>
+                      <td data-label={t('col.course')}>
+                        <div className="v3-person">
+                          <Avatar name={pick(course.name_ar, course.name_en)} />
+                          <div><strong>{course.code}</strong><small>{pick(course.name_ar, course.name_en)}</small></div>
+                        </div>
+                      </td>
+                      <td data-label={t('home.attendance')}>{pct == null ? '—' : <>{pct}% <Meter value={pct} /></>}</td>
+                      <td data-label={t('ui.predicted')}>{course.letter || '—'}</td>
+                      <td data-label={t('ui.risk')}><RiskChip risk={course.risk}>{t('pred.' + course.risk)}</RiskChip></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
+      <aside className="stack">
+        <section className="v3-panel">
+          <h3>{t('portal.notices')}</h3>
+          {(board?.notices || []).length === 0 && <p className="muted">{t('portal.none')}</p>}
+          {(board?.notices || []).map((item) => (
+            <p key={item.id}><strong>{item.code}</strong> {item.title}</p>
+          ))}
+          {(board?.pendingAssignments || []).map((item) => (
+            <p key={item.id} className="muted">{item.code} · {item.title}</p>
+          ))}
+        </section>
+        <section className="v3-panel">
+          <h3>{t('ui.upcomingExams')}</h3>
+          {(exams.data || []).length === 0 && <p className="muted">{t('portal.none')}</p>}
+          {(exams.data || []).slice(0, 4).map((exam) => (
+            <p key={exam.id}><strong>{exam.code}</strong> {exam.title}<br /><span className="muted">{String(exam.exam_at).replace('T', ' ').slice(0, 16)}</span></p>
+          ))}
+        </section>
+      </aside>
     </div>
   );
 }

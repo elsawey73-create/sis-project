@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node scripts/migrate.js && node src/server.js",
-    "test": "node --test scripts/test-attendance-policy.js scripts/test-predictor.js scripts/test-chat-rules.js",
+    "test": "node --test scripts/test-attendance-policy.js scripts/test-predictor.js scripts/test-chat-rules.js scripts/test-assistant.js",
     "db:init": "node scripts/migrate.js",
     "seed": "node src/seed.js",
     "test:api": "node scripts/smoke.js",
