@@ -28,13 +28,13 @@ test('a student with solid marks and attendance is predicted to pass', () => {
     currentCredits: 6,
     termEnd: '2026-06-01',
     courses: [course({
-      marks: { coursework: 24, midterm: 16, practical: null, final_exam: null },
+      marks: { coursework: 48, midterm: null, practical: null, final_exam: null },
       attendance: { attended: 9, totalSessions: 10, absentPct: 10, limitPct: 25 },
     })],
   });
   const row = result.courses[0];
   assert.equal(result.provider, 'rules');
-  assert.ok(row.predictedTotal >= 70, row.predictedTotal);
+  assert.equal(row.predictedTotal, 80);
   assert.notEqual(row.letter, 'F');
   assert.equal(row.risk, 'low');
   assert.equal(row.confidence, 'high');
@@ -67,7 +67,7 @@ test('low coursework and absence over the limit is high risk', () => {
     currentCredits: 15,
     termEnd: '2026-06-01',
     courses: [course({
-      marks: { coursework: 8, midterm: 6, practical: null, final_exam: null },
+      marks: { coursework: 16, midterm: null, practical: null, final_exam: null },
       attendance: { attended: 5, totalSessions: 10, absentPct: 50, limitPct: 25 },
     })],
   });
@@ -104,7 +104,7 @@ test('the rule chatbot answers only from the student context, in both languages'
       priorTermCredits: 11,
       currentCredits: 6,
       termEnd: '2026-06-01',
-      courses: [course({ marks: { coursework: 24, midterm: 16, practical: null, final_exam: null } })],
+      courses: [course({ marks: { coursework: 48, midterm: null, practical: null, final_exam: null } })],
     }),
     schedule: [{ code: 'CS102', day: 'Sun', start: '09:00:00', end: '11:00:00', room: 'A2' }],
     published: [{ code: 'CS101', letter: 'A', total: 95 }],

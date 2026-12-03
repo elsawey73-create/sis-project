@@ -11,17 +11,21 @@ function gradeFromTotal(total) {
   return { letter: 'F', points: 0 };
 }
 
-// Component maximums. A course with a practical uses a different split.
+// Component maximums. Classwork 60 and final 40, with no midterm.
+// A practical course keeps its 10-point practical, so classwork is 50 and the total is still 100.
+// The midterm column stays in the database and is not part of the total.
 function maxes(hasPractical) {
   return hasPractical
-    ? { coursework: 20, midterm: 20, practical: 10, final_exam: 50 }
-    : { coursework: 30, midterm: 20, practical: 0, final_exam: 50 };
+    ? { coursework: 50, midterm: 0, practical: 10, final_exam: 40 }
+    : { coursework: 60, midterm: 0, practical: 0, final_exam: 40 };
+}
+
+function scoredKeys(hasPractical) {
+  return Object.entries(maxes(hasPractical)).filter(([, cap]) => cap > 0).map(([key]) => key);
 }
 
 function computeTotal(g, hasPractical) {
-  const need = hasPractical
-    ? ['coursework', 'midterm', 'practical', 'final_exam']
-    : ['coursework', 'midterm', 'final_exam'];
+  const need = scoredKeys(hasPractical);
   if (need.some((k) => g[k] === null || g[k] === undefined)) return null;
   return Math.round(need.reduce((s, k) => s + Number(g[k]), 0) * 100) / 100;
 }

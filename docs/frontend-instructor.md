@@ -46,7 +46,7 @@ Loads `/instructor/offerings/:id/roster` and `/attendance/offering/:id/sessions`
 
 Header links back to `/doctor`. The hint (`roster.hint`) says to save, then publish, and that an edit after publish must be published again.
 
-The grid columns are student code, name, `attended/total_sessions`, coursework, midterm, practical only when `has_practical` is true, final, a live total from `gradeTotal`, the stored letter, and a published or draft tag.
+The grid columns are student code, name, `attended/total_sessions`, classwork, practical only when `has_practical` is true, final, a live total from `gradeTotal`, the stored letter, and a published or draft tag. Midterm is not shown or required.
 
 Inputs are `type="number"` with `min="0"`, `max` from the server `max` object, and `step="0.5"`. Edits live in component state keyed by enrollment id. The displayed value is the edit if present, otherwise the server value, otherwise `''`.
 

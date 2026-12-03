@@ -121,7 +121,6 @@ export function GradesNative({ groups }) {
                 </div>
                 <div className="native-score-grid">
                   <div className="native-score"><span>{t('grade.coursework')}</span><strong>{row.coursework}/{row.max.coursework}</strong></div>
-                  <div className="native-score"><span>{t('grade.midterm')}</span><strong>{row.midterm}/{row.max.midterm}</strong></div>
                   <div className="native-score"><span>{t('grade.practical')}</span><strong>{row.has_practical ? `${row.practical}/${row.max.practical}` : '—'}</strong></div>
                   <div className="native-score"><span>{t('grade.final')}</span><strong>{row.final_exam}/{row.max.final_exam}</strong></div>
                   <div className="native-score"><span>{t('grade.total')}</span><strong>{row.total}</strong></div>

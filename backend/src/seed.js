@@ -204,10 +204,10 @@ async function portalsExtras() {
       IS101: await offer('IS101', spring, d1, [['Tue', '09:00', '11:00', 'C2', 'lecture']]),
     };
     const history = {
-      CS101: { coursework: 19, midterm: 18, practical: 9, final_exam: 49 },
-      MTH101: { coursework: 26, midterm: 16, practical: null, final_exam: 40 },
-      ENG101: { coursework: 27, midterm: 17, practical: null, final_exam: 45 },
-      IS101: { coursework: 24, midterm: 15, practical: null, final_exam: 38 },
+      CS101: { coursework: 46, midterm: null, practical: 9, final_exam: 40 },
+      MTH101: { coursework: 48, midterm: null, practical: null, final_exam: 34 },
+      ENG101: { coursework: 54, midterm: null, practical: null, final_exam: 35 },
+      IS101: { coursework: 45, midterm: null, practical: null, final_exam: 32 },
     };
     for (const [code, g] of Object.entries(history)) {
       const [e] = await db.query("INSERT INTO enrollments (student_id, offering_id, status) VALUES (?,?,'completed')", [amr, past[code]]);

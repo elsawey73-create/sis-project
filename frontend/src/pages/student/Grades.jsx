@@ -62,7 +62,6 @@ export default function Grades() {
         columns={[
           { key: 'course', label: t('col.course'), render: (r) => <>{r.code} {pick(r.name_ar, r.name_en)} {r.replaced && <Tag kind="muted">{t('grade.replaced')}</Tag>}</> },
           { key: 'cw', label: t('grade.coursework'), render: (r) => mark(r.coursework, r.max.coursework) },
-          { key: 'mid', label: t('grade.midterm'), render: (r) => mark(r.midterm, r.max.midterm) },
           { key: 'prac', label: t('grade.practical'), render: (r) => (r.has_practical ? mark(r.practical, r.max.practical) : '—') },
           { key: 'final', label: t('grade.final'), render: (r) => mark(r.final_exam, r.max.final_exam) },
           { key: 'total', label: t('grade.total'), render: (r) => <strong>{r.total ?? '—'}</strong> },
