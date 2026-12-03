@@ -162,12 +162,21 @@ function systemPrompt(lang) {
   ].join(' ');
 }
 
+const FRENCH_REPLY = /\b(bonjour|vous avez|num[eé]ro d|puis-je|souhaitez|indiqu[eé]|[eé]tudiant)\b/i;
+
 function keepReply(text, lang) {
   const value = String(text || '').trim();
   if (!value) return '';
-  if (/\b(bonjour|vous avez|num[eé]ro d|puis-je|souhaitez|indiqu[eé]|[eé]tudiant)\b/i.test(value)) return '';
-  if (lang === 'ar' && !/[\u0600-\u06FF]/.test(value)) return '';
-  if (lang === 'en' && /[\u0600-\u06FF]/.test(value) && !/[A-Za-z]{3,}/.test(value)) return '';
+  const hasArabic = /[\u0600-\u06FF]/.test(value);
+  // A real answer in the user's language stays, even if a French token slipped in.
+  if (lang === 'ar' && hasArabic) return value;
+  if (FRENCH_REPLY.test(value)) {
+    const ascii = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const stripped = ascii.replace(/\b(bonjour|vous|avez|indiquee?|puis-je|souhaitez|numero|etudiant|le|la|un|une)\b/gi, ' ');
+    if (!(lang === 'en' && /[A-Za-z]{4,}/.test(stripped))) return '';
+  }
+  if (lang === 'ar' && !hasArabic) return '';
+  if (lang === 'en' && hasArabic && !/[A-Za-z]{3,}/.test(value)) return '';
   return value;
 }
 
@@ -183,10 +192,22 @@ function buildThread({ message, history, lang }) {
   return thread;
 }
 
+let missingKeyLogged = false;
+
+function logFallback(status, model) {
+  console.error(`LLM fallback status=${status} model=${model}`);
+}
+
 async function completeWithTools({ message, tools, fetchImpl = fetch, messages, history, lang }) {
-  const key = process.env.LLM_API_KEY;
-  if (!key) return null;
   const model = process.env.LLM_MODEL || 'gpt-4o-mini';
+  const key = process.env.LLM_API_KEY;
+  if (!key) {
+    if (!missingKeyLogged) {
+      console.error('LLM_API_KEY not set; assistant runs in Basic mode');
+      missingKeyLogged = true;
+    }
+    return { ok: false, fallbackReason: 'no_key' };
+  }
   const thread = messages || buildThread({
     message,
     history,
@@ -198,12 +219,16 @@ async function completeWithTools({ message, tools, fetchImpl = fetch, messages, 
     if (last.ok) break;
     if (last.status !== 400) break;
   }
-  if (!last?.ok) return { ok: false, error: { status: last?.status || 0, body: last?.body } };
+  if (!last?.ok) {
+    const status = last?.status || 0;
+    logFallback(status, model);
+    return { ok: false, fallbackReason: `http_${status}`, error: { status, body: last?.body } };
+  }
   const choice = last.body?.choices?.[0]?.message;
   const read = readChoice(choice);
   if (!read.text && !read.calls.length) {
-    logFailure(200, model, { message: 'empty content and no tool calls', reasoning: Boolean(choice?.reasoning) });
-    return { ok: false, error: { status: 200, body: 'empty content' } };
+    logFallback('empty', model);
+    return { ok: false, fallbackReason: 'empty', error: { status: 200, body: 'empty content' } };
   }
   return { ok: true, ...read, message: choice };
 }

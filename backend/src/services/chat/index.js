@@ -214,11 +214,15 @@ async function answerActor(actor, message, options = {}) {
     tools: toolDefinitions(ALLOWED[actor.role] || []),
   });
   const engine = llm?.ok ? 'llm' : 'rules';
+  const fallbackReason = llm?.ok ? null : (llm?.fallbackReason || 'empty');
   let calls = engine === 'llm'
     ? (llm.calls || []).filter((call) => allowed(actor.role, call.name))
     : selectTools(message, actor.role, options.page || {});
-  const ruledLookup = selectTools(message, actor.role, options.page || {}).filter((call) => call.name === 'find_student');
-  if (ruledLookup.length && !calls.some((call) => call.name === 'find_student')) calls = [...ruledLookup, ...calls];
+  // A name with no model tool call still looks the student up. Any model tool call is left as-is.
+  if (engine === 'llm' && calls.length === 0) {
+    const ruledLookup = selectTools(message, actor.role, options.page || {}).filter((call) => call.name === 'find_student');
+    if (ruledLookup.length) calls = ruledLookup;
+  }
   calls = calls.map((call) => {
     if (call.name !== 'find_student' || call.args?.query) return call;
     return { ...call, args: { ...(call.args || {}), query: extractLookupQuery(message) || message } };
@@ -238,10 +242,9 @@ async function answerActor(actor, message, options = {}) {
       else throw error;
     }
   }
-  const modelUseful = modelText && !(lookedUp && asksForId(modelText));
-  let reply = lookedUp
-    ? replies.filter(Boolean).join('\n')
-    : [modelUseful ? modelText : '', ...replies].filter(Boolean).join('\n');
+  const modelUseful = Boolean(modelText) && !(lookedUp && asksForId(modelText));
+  // Model prose first. Cards stay on `blocks`. The tool's canned sentence is only a stand-in when the model wrote nothing.
+  let reply = modelUseful ? modelText : replies.filter(Boolean).join('\n');
   if (!reply && actor.role === 'student') {
     const context = await studentContext(actor.id);
     const ruled = answerFromContext(message, context);
@@ -258,6 +261,7 @@ async function answerActor(actor, message, options = {}) {
     insights: await insightsFor(actor),
     provider: engine,
     engine,
+    ...(fallbackReason ? { fallbackReason } : {}),
     ...usage,
   };
 }
