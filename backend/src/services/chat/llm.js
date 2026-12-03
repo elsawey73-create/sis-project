@@ -130,7 +130,7 @@ async function completeWithTools({ message, tools, fetchImpl = fetch, messages }
   const thread = messages || [
     {
       role: 'system',
-      content: 'You are the Unidex assistant. Reply in the user\'s language. For greetings and small talk, answer in text and do not call tools. Call a tool only when the user asks for their record. Never invent grades or students.',
+      content: 'You are the Ahram Canadian University assistant. Reply in the user\'s language. For greetings and small talk, answer in text and do not call tools. Call a tool only when the user asks for their record. Never invent grades or students.',
     },
     { role: 'user', content: message },
   ];

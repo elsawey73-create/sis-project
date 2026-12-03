@@ -4,21 +4,19 @@ import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { isNativeApp, screenTitleKey } from '../native/platform';
-import NativeShell from '../native/NativeShell';
 import LanguageSwitcher from './LanguageSwitcher';
 import ThemeSwitcher from './ThemeSwitcher';
 import QuickSearch from './QuickSearch';
 import ChatWidget from './ChatWidget';
-import { Avatar } from './ds';
+import QrScanner from '../native/QrScanner';
 
-const PRIMARY = {
+const LINKS = {
   student: [
     ['/student', 'nav.home', true],
-    ['/student/registration', 'ui.myCourses'],
+    ['/student/registration', 'nav.courses'],
     ['/student/schedule', 'nav.schedule'],
     ['/student/attendance', 'nav.attendance'],
     ['/student/grades', 'nav.grades'],
-    ['/student/exams', 'portal.exams'],
     ['/student/transcript', 'nav.transcript'],
   ],
   instructor: [
@@ -29,11 +27,10 @@ const PRIMARY = {
   ],
   admin: [
     ['/admin', 'nav.dashboard', true],
-    ['/admin/users', 'nav.users'],
     ['/admin/catalog', 'nav.manageCatalog'],
-    ['/admin/rooms', 'portal.rooms'],
     ['/admin/offerings', 'nav.offerings'],
-    ['/calendar', 'nav.calendar'],
+    ['/admin/users', 'nav.users'],
+    ['/admin/rooms', 'portal.rooms'],
   ],
   advisor: [
     ['/advisor', 'nav.dashboard', true],
@@ -43,160 +40,103 @@ const PRIMARY = {
 
 const MORE = {
   student: [
-    ['/student/predictions', 'nav.predictions'],
+    ['/student/exams', 'portal.exams'],
     ['/student/plan', 'portal.plan'],
     ['/student/gpa', 'portal.gpa'],
     ['/student/work', 'portal.work'],
+    ['/student/predictions', 'nav.predictions'],
     ['/catalog', 'nav.catalog'],
     ['/calendar', 'nav.calendar'],
     ['/messages', 'nav.messages'],
-    ['/notifications', 'nav.notifications'],
     ['/student/profile', 'profile.edit'],
   ],
-  instructor: [
-    ['/notifications', 'nav.notifications'],
-  ],
-  admin: [
-    ['/catalog', 'nav.catalog'],
-    ['/notifications', 'nav.notifications'],
-  ],
-  advisor: [
-    ['/messages', 'nav.messages'],
-  ],
+  instructor: [['/notifications', 'nav.notifications']],
+  admin: [['/calendar', 'nav.calendar'], ['/catalog', 'nav.catalog']],
+  advisor: [['/messages', 'nav.messages']],
 };
 
-const MOBILE = {
-  student: [
-    ['/student', 'nav.home', true],
-    ['/student/schedule', 'nav.schedule'],
-    ['/student/attendance', 'nav.attendance'],
-    ['/student/grades', 'nav.grades'],
-    ['/student/transcript', 'ui.more'],
-  ],
-  instructor: [
-    ['/doctor', 'nav.myCourses', true],
-    ['/catalog', 'nav.catalog'],
-    ['/messages', 'nav.messages'],
-    ['/calendar', 'nav.calendar'],
-    ['/notifications', 'ui.more'],
-  ],
-  admin: [
-    ['/admin', 'nav.dashboard', true],
-    ['/admin/users', 'nav.users'],
-    ['/admin/catalog', 'nav.manageCatalog'],
-    ['/admin/rooms', 'portal.rooms'],
-    ['/admin/offerings', 'ui.more'],
-  ],
-  advisor: [
-    ['/advisor', 'nav.dashboard', true],
-    ['/notifications', 'nav.notifications'],
-  ],
+const TABS = {
+  student: [['/student', 'nav.home', true], ['/student/schedule', 'nav.schedule'], ['/student/attendance', 'nav.attendance'], ['/student/grades', 'nav.grades']],
+  instructor: [['/doctor', 'nav.myCourses', true], ['/catalog', 'nav.catalog'], ['/messages', 'nav.messages'], ['/calendar', 'nav.calendar']],
+  admin: [['/admin', 'nav.dashboard', true], ['/admin/users', 'nav.users'], ['/admin/catalog', 'nav.manageCatalog'], ['/admin/rooms', 'portal.rooms']],
+  advisor: [['/advisor', 'nav.dashboard', true], ['/notifications', 'nav.notifications']],
 };
-
-const PORTAL = {
-  student: 'ui.studentPortal',
-  instructor: 'ui.instructorPortal',
-  admin: 'ui.adminPortal',
-  advisor: 'ui.advisorPortal',
-};
-
-function Shield() {
-  return (
-    <span className="v3-shield" aria-hidden="true">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-        <path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" stroke="white" strokeWidth="1.8" />
-        <path d="M9 12.2 11 14l4-4" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-    </span>
-  );
-}
 
 export default function Layout() {
-  if (isNativeApp()) return <NativeShell />;
-  return <WebLayout />;
-}
-
-function WebLayout() {
   const { user, logout } = useAuth();
-  const { t, pick } = useLanguage();
+  const { t, lang, pick } = useLanguage();
   const location = useLocation();
   const [summary, setSummary] = useState({ notifications: 0, messages: 0 });
+  const [menu, setMenu] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const role = user.role;
-  const primary = PRIMARY[role] || PRIMARY.student;
+  const links = LINKS[role] || LINKS.student;
   const more = MORE[role] || [];
-  const mobile = MOBILE[role] || primary.slice(0, 5);
+  const tabs = TABS[role] || links.slice(0, 4);
   const name = pick(user.full_name_ar, user.full_name_en);
-  const title = location.pathname === '/student'
-    ? `${t('home.welcome')}, ${String(name || '').split(' ')[0]}`
-    : t(screenTitleKey(location.pathname));
+  const home = links[0][0];
 
   useEffect(() => {
     let alive = true;
-    const load = () => api.get('/notifications/summary').then((response) => alive && setSummary(response.data)).catch(() => {});
+    const load = () => api.get('/notifications/summary').then((r) => alive && setSummary(r.data)).catch(() => {});
     load();
     const id = setInterval(load, 30000);
     return () => { alive = false; clearInterval(id); };
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!isNativeApp()) return undefined;
+    const open = () => setScanning(true);
+    window.addEventListener('unidex-open-scan', open);
+    return () => window.removeEventListener('unidex-open-scan', open);
+  }, []);
+
   return (
-    <div className="v3-app">
-      <aside className="v3-side">
-        <div className="v3-brand">
-          <Shield />
+    <div className="acu-app">
+      <header className="acu-nav">
+        <NavLink className="acu-brand" to={home}>
+          <img src="/assets/acu-logo.png" alt="" />
           <div>
-            <strong>Unidex</strong>
-            <span>{t(PORTAL[role] || 'ui.studentPortal')}</span>
+            <strong>{lang === 'ar' ? t('app.nameAr') : 'AHRAM CANADIAN'}</strong>
+            <span>{lang === 'ar' ? 'ACU' : 'UNIVERSITY'}</span>
           </div>
-        </div>
-        <nav className="v3-nav" aria-label={t('nav.menu')}>
-          {primary.map(([to, key, end]) => (
-            <NavLink key={to + key} to={to} end={!!end}>{t(key)}</NavLink>
+        </NavLink>
+        <span className="acu-nav-rule" aria-hidden="true" />
+        <nav className="acu-links" aria-label={t('nav.menu')}>
+          {links.map(([to, key, end]) => (
+            <NavLink key={to} to={to} end={!!end}>{t(key)}</NavLink>
           ))}
-          {more.length > 0 && (
-            <details className="v3-more">
-              <summary>{t('ui.more')}</summary>
-              {more.map(([to, key]) => <NavLink key={to + key} to={to}>{t(key)}</NavLink>)}
-            </details>
-          )}
         </nav>
-        <div className="v3-user">
-          <Avatar name={name} />
-          <div>
-            <strong>{name}</strong>
-            <span>{t('role.' + role)}</span>
+        <div className="acu-nav-end">
+          <QuickSearch />
+          <NavLink className="acu-bell" to="/notifications" aria-label={t('nav.notifications')}>
+            <span aria-hidden="true">🔔</span>
+            {summary.notifications > 0 && <i />}
+          </NavLink>
+          <div className="acu-user">
+            <button type="button" onClick={() => setMenu((v) => !v)} aria-expanded={menu}>
+              <span className="acu-avatar">{(name || 'A').trim().charAt(0)}</span>
+              <span>{name}</span>
+            </button>
+            {menu && (
+              <div className="acu-menu">
+                <div className="row" style={{ padding: 8 }}><ThemeSwitcher /><LanguageSwitcher /></div>
+                {more.map(([to, key]) => <NavLink key={to} to={to} onClick={() => setMenu(false)}>{t(key)}</NavLink>)}
+                <button type="button" onClick={logout}>{t('nav.logout')}</button>
+              </div>
+            )}
           </div>
-          <button type="button" className="b b-ghost" onClick={logout}>{t('nav.logout')}</button>
         </div>
-      </aside>
-      <div className="v3-main">
-        <header className="v3-head">
-          <div>
-            <p className="v3-crumb">{t(PORTAL[role] || 'app.name')} / {title}</p>
-            <h1 className="v3-title">{title}</h1>
-          </div>
-          <div className="v3-head-tools">
-            <QuickSearch />
-            <NavLink className="v3-icon" to="/notifications" aria-label={t('nav.notifications')}>
-              <span aria-hidden="true">🔔</span>
-              {summary.notifications > 0 && <span className="v3-dot" />}
-            </NavLink>
-            <details className="v3-help">
-              <summary className="v3-icon" aria-label={t('ui.help')}>?</summary>
-              <p>{t('ui.helpBody')}</p>
-            </details>
-            <ThemeSwitcher />
-            <LanguageSwitcher />
-          </div>
-        </header>
-        <div className="v3-body">
-          <Outlet />
-        </div>
-      </div>
-      <nav className="v3-bottom" aria-label={t('nav.menu')}>
-        {mobile.map(([to, key, end]) => (
-          <NavLink key={to + key} to={to} end={!!end}>{t(key)}</NavLink>
-        ))}
+      </header>
+      <main className="acu-main">
+        <Outlet />
+      </main>
+      <footer className="acu-foot">© {new Date().getFullYear()} {t('app.short')} · {t(screenTitleKey(location.pathname))}</footer>
+      <nav className="acu-tabs" aria-label={t('nav.menu')}>
+        {tabs.map(([to, key, end]) => <NavLink key={to} to={to} end={!!end}>{t(key)}</NavLink>)}
+        <button type="button" onClick={() => setMenu(true)}>{t('ui.more')}</button>
       </nav>
+      {scanning && <QrScanner onClose={() => setScanning(false)} />}
       <ChatWidget />
     </div>
   );

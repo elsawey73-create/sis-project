@@ -49,7 +49,7 @@ app.use(corsMiddleware());
 // plus the JSON wrapper. The scan route still rejects images over 900 KB decoded.
 app.use(express.json({ limit: '4mb' }));
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Unidex' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'ACU' }));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api', require('./routes/catalog')); // departments, courses, semesters, instructors
@@ -84,5 +84,5 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, '0.0.0.0', () => console.log(`Unidex API running on http://localhost:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`ACU API running on http://localhost:${PORT}`));
 startSchedulers();

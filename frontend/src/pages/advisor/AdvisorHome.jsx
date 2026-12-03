@@ -22,10 +22,18 @@ export default function AdvisorHome() {
   const waiting = pending.data || [];
   const atRisk = rows.filter((student) => student.highRisk > 0);
   return (
+    <>
+    <header className="acu-hero">
+      <div>
+        <h1>{t('ui.advisorPortal')}</h1>
+        <p>{t('ui.assigned')}: {(students.data || []).length}</p>
+      </div>
+      <div className="acu-sem"><img src="/assets/acu-logo.png" alt="" /><span>ACU</span></div>
+    </header>
     <div className="v3-split">
       <div className="stack">
         {msg && <p className="muted">{msg}</p>}
-        <div className="v3-kpis">
+        <div className="acu-stats">
           <StatCard label={t('ui.assigned')} value={rows.length} />
           <StatCard label={t('portal.pendingReg')} value={waiting.length} />
           <StatCard label={t('pred.atRisk')} value={atRisk.length} />
@@ -106,6 +114,7 @@ export default function AdvisorHome() {
         </section>
       </aside>
     </div>
+    </>
   );
 }
 

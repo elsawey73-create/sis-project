@@ -105,10 +105,13 @@ export default function DoctorHome() {
 
   return (
     <>
-      <div className="card">
-        <h2 className="m0">{t('home.welcome')} {pick(user.full_name_ar, user.full_name_en)}</h2>
-        <Alert>{actionError}</Alert>
-      </div>
+      <header className="acu-hero">
+        <div>
+          <h1>{t('home.welcome')}, {pick(user.full_name_ar, user.full_name_en)}.</h1>
+          <p>{t('ui.instructorPortal')}</p>
+        </div>
+      </header>
+      <Alert>{actionError}</Alert>
       <div className="grid-3 gap-top">
         <Stat label={t('home.sections')} value={data.length} />
         <Stat label={t('home.pendingGrades')} value={pendingTotal} />

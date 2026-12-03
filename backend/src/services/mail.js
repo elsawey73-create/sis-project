@@ -1,4 +1,4 @@
-const DEFAULT_FROM = 'Unidex <onboarding@resend.dev>';
+const DEFAULT_FROM = 'ACU <onboarding@resend.dev>';
 
 let warnedMissingKey = false;
 let client = null;
@@ -44,12 +44,12 @@ function passwordResetMessage(resetLink, ttlMinutes) {
   const safeLink = escapeHtml(resetLink);
   const expiry = expiryCopy(ttlMinutes);
   const text = [
-    `Reset your Unidex password. This link works once and expires in ${expiry.en}:`,
+    `Reset your ACU password. This link works once and expires in ${expiry.en}:`,
     resetLink,
     '',
     'If you did not request this, you can ignore this message.',
     '',
-    `إعادة تعيين كلمة مرور Unidex. هذا الرابط يعمل مرة واحدة وينتهي بعد ${expiry.ar}:`,
+    `إعادة تعيين كلمة مرور ACU. هذا الرابط يعمل مرة واحدة وينتهي بعد ${expiry.ar}:`,
     resetLink,
     '',
     'إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.',
@@ -58,11 +58,11 @@ function passwordResetMessage(resetLink, ttlMinutes) {
   const html = `<!DOCTYPE html>
 <html lang="ar">
 <body>
-  <p dir="ltr">Reset your Unidex password. This link works once and expires in ${escapeHtml(expiry.en)}.</p>
+  <p dir="ltr">Reset your ACU password. This link works once and expires in ${escapeHtml(expiry.en)}.</p>
   <p dir="ltr"><a href="${safeLink}">${safeLink}</a></p>
   <p dir="ltr">If you did not request this, you can ignore this message.</p>
   <hr>
-  <p dir="rtl">إعادة تعيين كلمة مرور Unidex. هذا الرابط يعمل مرة واحدة وينتهي بعد ${escapeHtml(expiry.ar)}.</p>
+  <p dir="rtl">إعادة تعيين كلمة مرور ACU. هذا الرابط يعمل مرة واحدة وينتهي بعد ${escapeHtml(expiry.ar)}.</p>
   <p dir="ltr"><a href="${safeLink}">${safeLink}</a></p>
   <p dir="rtl">إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.</p>
 </body>
@@ -81,7 +81,7 @@ async function sendPasswordResetEmail({ to, resetLink, ttlMinutes }) {
     const result = await resend.emails.send({
       from,
       to: [to],
-      subject: 'Unidex password reset / إعادة تعيين كلمة المرور',
+      subject: 'ACU password reset / إعادة تعيين كلمة المرور',
       html,
       text,
     });

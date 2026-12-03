@@ -35,10 +35,16 @@ export default function AdminHome() {
       {isNativeApp() && <AdminHomeNative data={data} />}
       {!isNativeApp() && (
     <>
+      <header className="acu-hero">
+        <div>
+          <h1>{t('nav.dashboard')}</h1>
+          <p>{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
+        </div>
+        <div className="acu-sem"><img src="/assets/acu-logo.png" alt="" /><span>{t('ui.adminPortal')}</span></div>
+      </header>
       <div className="v3-split">
         <div className="stack">
-          <p className="muted m0">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
-          <div className="v3-kpis">
+          <div className="acu-stats">
             <StatCard label={t('role.student')} value={data.students} />
             <StatCard label={t('role.instructor')} value={data.instructors} />
             <StatCard label={t('role.advisor')} value={data.advisors ?? 0} />
