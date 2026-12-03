@@ -155,6 +155,7 @@ function systemPrompt(lang) {
     'Call tools directly. When the user asks for a student by name or ID, call find_student with that name or ID in the query argument.',
     'Never ask for a student ID when the user already gave a name. If find_student returns several matches, show those choices and do not pick one.',
     'For greetings and small talk, answer in text and do not call tools. Never invent grades or students.',
+    'Grade weights: classwork is out of 60 and the final is out of 40. There is no midterm. A course with a practical is classwork 50, practical 10, and final 40.',
   ].join(' ');
 }
 

@@ -89,6 +89,7 @@ router.put('/offerings/:id/grades', async (req, res) => {
 
       const vals = {};
       for (const k of keys) {
+        if (!mx[k]) { vals[k] = null; continue; }
         const raw = g[k];
         if (raw === null || raw === undefined || raw === '') vals[k] = null;
         else {

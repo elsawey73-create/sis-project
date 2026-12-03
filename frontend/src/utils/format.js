@@ -39,7 +39,7 @@ export function errorText(err, t) {
 }
 
 export const gradeTotal = (g, hasPractical) => {
-  const keys = hasPractical ? ['coursework', 'midterm', 'practical', 'final_exam'] : ['coursework', 'midterm', 'final_exam'];
+  const keys = hasPractical ? ['coursework', 'practical', 'final_exam'] : ['coursework', 'final_exam'];
   if (keys.some((k) => g[k] === '' || g[k] === null || g[k] === undefined)) return null;
   return Math.round(keys.reduce((s, k) => s + Number(g[k]), 0) * 100) / 100;
 };

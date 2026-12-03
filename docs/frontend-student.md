@@ -50,7 +50,7 @@ Flattens `courses[].meetings` into `WeeklySchedule`. Empty enrollment shows `reg
 
 ### Grades
 
-Groups the published list by `semester_id` in response order (newest semester first). Columns: course, coursework, midterm, practical (em dash when `has_practical` is falsy), final, total, letter. The letter tag is `tag-ok` when `points > 0` and `tag-err` otherwise. A row with `replaced` is muted and shows `grade.replaced`. The row key is `enrollment_id`. An empty list shows `grades.none`. A failed load shows `LoadError` with retry.
+Groups the published list by `semester_id` in response order (newest semester first). Columns: course, classwork, practical (em dash when `has_practical` is falsy), final, total, letter. Midterm is not shown. The letter tag is `tag-ok` when `points > 0` and `tag-err` otherwise. A row with `replaced` is muted and shows `grade.replaced`. The row key is `enrollment_id`. An empty list shows `grades.none`. A failed load shows `LoadError` with retry.
 
 ### Transcript
 
