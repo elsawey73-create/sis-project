@@ -1,6 +1,8 @@
 // Mutating API check: grades, users, courses, and the registration window.
 // Run it only against a disposable database that was just seeded: npm run test:api
 // The API process must already be listening.
+const crypto = require('crypto');
+const { demoPasswords } = require('../src/demo/credentials');
 const BASE = process.env.API || 'http://localhost:5000/api';
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name} ${cond ? '' : extra}`); };
@@ -16,10 +18,11 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
 (async () => {
   console.log('WARNING: this script changes grades, users, courses, and the registration window.');
   console.log('Point it only at a disposable database that was just seeded.');
-  const admin = await login('admin', 'Admin@123');
-  const doc = await login('D1001', 'Doctor@123');
-  const amr = await login('20250001', 'Student@123');
-  const sara = await login('20260001', 'Student@123');
+  const passwords = demoPasswords();
+  const admin = await login('admin', passwords.admin);
+  const doc = await login('D1001', passwords.instructor);
+  const amr = await login('20250001', passwords.student);
+  const sara = await login('20260001', passwords.student);
   ok('login by ID (4 roles)', admin && doc && amr && sara);
   ok('wrong password rejected', (await call('POST', '/auth/login', null, { login_id: 'admin', password: 'x' })).status === 401);
   ok('student blocked from admin route', (await call('GET', '/admin/stats', amr)).status === 403);
@@ -134,10 +137,11 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
   // ---- Admin ----
   const st = (await call('GET', '/admin/stats', admin)).data;
   ok('admin stats', st.students === 2 && st.instructors === 2 && st.courses === 12, JSON.stringify(st));
-  r = await call('POST', '/admin/users', admin, { login_id: 'D2001', password: 'Pass1234', full_name_ar: 'د. جديد', full_name_en: 'Dr. New', role: 'instructor', department_id: 1 });
+  const createdPassword = crypto.randomBytes(9).toString('base64url');
+  r = await call('POST', '/admin/users', admin, { login_id: 'D2001', password: createdPassword, full_name_ar: 'د. جديد', full_name_en: 'Dr. New', role: 'instructor', department_id: 1 });
   ok('admin creates instructor', r.status === 201, JSON.stringify(r.data));
-  ok('duplicate login id rejected', (await call('POST', '/admin/users', admin, { login_id: 'D2001', password: 'Pass1234', full_name_ar: 'x', role: 'instructor', department_id: 1 })).status === 409);
-  ok('new doctor can log in with ID', !!(await login('D2001', 'Pass1234')));
+  ok('duplicate login id rejected', (await call('POST', '/admin/users', admin, { login_id: 'D2001', password: createdPassword, full_name_ar: 'x', role: 'instructor', department_id: 1 })).status === 409);
+  ok('new doctor can log in with ID', !!(await login('D2001', createdPassword)));
   const cs101 = courses.find((c) => c.code === 'CS101');
   r = await call('POST', '/courses', admin, { code: 'CS999', name_ar: 'مقرر', name_en: 'Test', credit_hours: 3, department_id: cs101.department_id, prerequisites: [cs101.id] });
   ok('admin creates course with prereq', r.status === 201);

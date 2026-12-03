@@ -1,14 +1,15 @@
 // Demo data for one empty local database. Run once: npm run seed
-// The passwords below are for local demos. The script exits when NODE_ENV=production.
+// Passwords are generated into backend/.demo-credentials. The script exits when NODE_ENV=production.
 require('dotenv').config();
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to load demo accounts while NODE_ENV=production.');
   process.exit(1);
 }
-const bcrypt = require('bcryptjs');
 const db = require('./config/db');
 const { gradeFromTotal, computeTotal } = require('./services/gpa');
 const { featureExtras } = require('./seedFeatures');
+const { hashPassword } = require('./utils/passwords');
+const { demoPasswords, credentialFileNote } = require('./demo/credentials');
 
 const iso = (offsetDays) => {
   const d = new Date();
@@ -19,15 +20,15 @@ const iso = (offsetDays) => {
 async function user(loginId, ar, en, role, pw) {
   const [r] = await db.query(
     'INSERT INTO users (login_id, password_hash, full_name_ar, full_name_en, role) VALUES (?,?,?,?,?)',
-    [loginId, await bcrypt.hash(pw, 10), ar, en, role]
+    [loginId, await hashPassword(pw), ar, en, role]
   );
   return r.insertId;
 }
 
-async function portalsExtras() {
+async function portalsExtras(passwords) {
   const [[advisor]] = await db.query("SELECT id FROM users WHERE login_id = 'A1001'");
   let advisorId = advisor?.id;
-  if (!advisorId) advisorId = await user('A1001', 'أ. ليلى حسن', 'Ms. Laila Hassan', 'advisor', 'Advisor@123');
+  if (!advisorId) advisorId = await user('A1001', 'أ. ليلى حسن', 'Ms. Laila Hassan', 'advisor', passwords.advisor);
   const [students] = await db.query("SELECT id FROM users WHERE login_id IN ('20250001','20260001') AND role = 'student'");
   for (const student of students) {
     await db.query(
@@ -115,9 +116,10 @@ async function portalsExtras() {
 (async () => {
   try {
     const [[existingUsers]] = await db.query('SELECT COUNT(*) AS n FROM users');
+    const passwords = demoPasswords();
     if (Number(existingUsers.n) > 0) {
-      await portalsExtras();
-      await featureExtras();
+      await portalsExtras(passwords);
+      await featureExtras(passwords);
       process.exit(0);
     }
     // ---------- Departments ----------
@@ -162,14 +164,14 @@ async function portalsExtras() {
         await db.query('INSERT INTO course_prerequisites (course_id, prerequisite_id) VALUES (?,?)', [C[code].id, C[p].id]);
 
     // ---------- Users ----------
-    await user('admin', 'مدير النظام', 'System Admin', 'admin', 'Admin@123');
-    const d1 = await user('D1001', 'د. أحمد محمد', 'Dr. Ahmed Mohamed', 'instructor', 'Doctor@123');
-    const d2 = await user('D1002', 'د. منى سمير', 'Dr. Mona Samir', 'instructor', 'Doctor@123');
+    await user('admin', 'مدير النظام', 'System Admin', 'admin', passwords.admin);
+    const d1 = await user('D1001', 'د. أحمد محمد', 'Dr. Ahmed Mohamed', 'instructor', passwords.instructor);
+    const d2 = await user('D1002', 'د. منى سمير', 'Dr. Mona Samir', 'instructor', passwords.instructor);
     await db.query('INSERT INTO instructors (user_id, department_id) VALUES (?,?)', [d1, dept.CS]);
     await db.query('INSERT INTO instructors (user_id, department_id) VALUES (?,?)', [d2, dept.MTH]);
 
-    const amr = await user('20250001', 'عمرو علي', 'Amr Ali', 'student', 'Student@123');
-    const sara = await user('20260001', 'سارة حسن', 'Sara Hassan', 'student', 'Student@123');
+    const amr = await user('20250001', 'عمرو علي', 'Amr Ali', 'student', passwords.student);
+    const sara = await user('20260001', 'سارة حسن', 'Sara Hassan', 'student', passwords.student);
     await db.query('INSERT INTO students (user_id,student_code,department_id,level,admission_year) VALUES (?,?,?,?,?)', [amr, '20250001', dept.CS, 2, 2025]);
     await db.query('INSERT INTO students (user_id,student_code,department_id,level,admission_year) VALUES (?,?,?,?,?)', [sara, '20260001', dept.CS, 1, 2026]);
 
@@ -235,15 +237,10 @@ async function portalsExtras() {
     await db.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [sara, f.CS101]);
     await db.query('INSERT INTO enrollments (student_id, offering_id) VALUES (?,?)', [sara, f.ENG101]);
 
-    console.log('Done! Test accounts (ID / password):');
-    console.log('  admin     / Admin@123    (admin)');
-    console.log('  D1001     / Doctor@123   (Dr. Ahmed - CS)');
-    console.log('  D1002     / Doctor@123   (Dr. Mona - Math)');
-    console.log('  20250001  / Student@123  (Amr - has a previous semester)');
-    console.log('  20260001  / Student@123  (Sara - new student)');
-    console.log('  A1001     / Advisor@123  (advisor)');
-    await portalsExtras();
-    await featureExtras();
+    console.log('Done. Demo accounts: admin, D1001, D1002, 20250001, 20260001, A1001.');
+    console.log(credentialFileNote());
+    await portalsExtras(passwords);
+    await featureExtras(passwords);
   } catch (e) {
     console.error('Seed failed:', e.message);
     process.exit(1);

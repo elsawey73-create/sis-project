@@ -127,8 +127,8 @@ async function invoke(handler, { body = {}, ip = '10.9.0.1', origin = '' } = {})
   const preferEmail = `rst${stamp}c@example.com`;
   const failEmail = `rst${stamp}e@example.com`;
   const originEmail = `rst${stamp}f@example.com`;
-  const oldPassword = 'OldPass#1';
-  const newPassword = 'NewPass#9';
+  const oldPassword = crypto.randomBytes(9).toString('base64url');
+  const newPassword = crypto.randomBytes(9).toString('base64url');
   const passwordHash = await bcrypt.hash(oldPassword, 10);
 
   async function insertUser(loginId, email) {
@@ -212,7 +212,7 @@ async function invoke(handler, { body = {}, ip = '10.9.0.1', origin = '' } = {})
     const linkC = mailState.sent[2].text.split('\n').map((line) => line.trim()).find((line) => line.startsWith('http'));
     const tokenC = tokenFromLink(linkC);
 
-    const weak = await invoke(resetPassword, { body: { token: tokenC, password: 'short' }, ip: '10.9.2.3' });
+    const weak = await invoke(resetPassword, { body: { token: tokenC, password: 'x'.repeat(5) }, ip: '10.9.2.3' });
     assert(weak.statusCode === 400 && weak.body.error === 'WEAK_PASSWORD', 'short password is rejected');
     const [stillUnused] = await db.query('SELECT used_at FROM password_reset_tokens WHERE token_hash = ?', [
       crypto.createHash('sha256').update(tokenC).digest('hex'),
@@ -226,7 +226,7 @@ async function invoke(handler, { body = {}, ip = '10.9.0.1', origin = '' } = {})
     const changed = await invoke(resetPassword, { body: { token: tokenC, password: newPassword }, ip: '10.9.2.5' });
     assert(changed.statusCode === 200 && JSON.stringify(changed.body) === '{"ok":true}', 'new password is saved');
 
-    const again = await invoke(resetPassword, { body: { token: tokenC, password: 'Another#1' }, ip: '10.9.2.6' });
+    const again = await invoke(resetPassword, { body: { token: tokenC, password: crypto.randomBytes(9).toString('base64url') }, ip: '10.9.2.6' });
     assert(again.statusCode === 400 && again.body.error === 'INVALID_RESET_TOKEN', 'reused token fails');
 
     const oldLogin = await invoke(login, { body: { login_id: ids.main, password: oldPassword }, ip: '10.9.2.7' });

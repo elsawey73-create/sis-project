@@ -1,10 +1,11 @@
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
 const db = require('../../config/db');
 const { HttpError } = require('../../utils/errors');
 const { withTx } = require('../../utils/tx');
 const { qualificationDecision, nextStudentCode } = require('../../domain/admissions');
 const { loadLimits } = require('./regulationStore');
+const { hashPassword } = require('../../utils/passwords');
+const { decodeUpload } = require('../../utils/uploads');
 
 function clean(value, max) {
   const text = String(value || '').trim();
@@ -35,13 +36,13 @@ async function apply(body) {
   const docs = Array.isArray(body.documents) ? body.documents.slice(0, 6) : [];
   for (const doc of docs) {
     if (!doc || !doc.kind || !doc.file_name || !doc.data) continue;
-    const raw = String(doc.data);
-    const base64 = raw.startsWith('data:') ? raw.slice(raw.indexOf(',') + 1) : raw;
-    const buffer = Buffer.from(base64, 'base64');
-    if (!buffer.length || buffer.length > 700000) throw new HttpError(400, 'DOCUMENT_TOO_LARGE');
+    const file = decodeUpload(
+      { file_base64: doc.data, file_name: doc.file_name, file_mime: doc.file_mime },
+      { maxBytes: 700000, required: true }
+    );
     await db.query(
       'INSERT INTO admission_documents (application_id, kind, file_name, file_mime, file_blob) VALUES (?,?,?,?,?)',
-      [created.insertId, clean(doc.kind, 40), clean(doc.file_name, 200), clean(doc.file_mime, 80), buffer]
+      [created.insertId, clean(doc.kind, 40), file.file_name, file.file_mime, file.file_blob]
     );
   }
   return { id: created.insertId, status: 'pending' };
@@ -95,10 +96,10 @@ async function review(applicationId, reviewerId, { status, note, override }) {
     const year = new Date().getFullYear();
     const [codes] = await conn.query('SELECT login_id FROM users WHERE login_id LIKE ?', [`${year}%`]);
     const studentCode = nextStudentCode(year, codes.map((row) => row.login_id));
-    const password = `Acu-${crypto.randomBytes(3).toString('hex')}`;
+    const password = crypto.randomBytes(9).toString('base64url');
     const [user] = await conn.query(
       'INSERT INTO users (login_id, password_hash, full_name_ar, full_name_en, email, role) VALUES (?,?,?,?,?,?)',
-      [studentCode, await bcrypt.hash(password, 10), app.full_name_ar, app.full_name_en, app.email.toLowerCase(), 'student']
+      [studentCode, await hashPassword(password), app.full_name_ar, app.full_name_en, app.email.toLowerCase(), 'student']
     );
     await conn.query(
       'INSERT INTO students (user_id, student_code, department_id, level, admission_year, program_id) VALUES (?,?,?,?,?,?)',

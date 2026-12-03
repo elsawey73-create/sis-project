@@ -50,15 +50,15 @@ CS230, CS301, and CS310 are in the catalog only. The seed does not create offeri
 
 ### Accounts
 
-Passwords are the demo values printed by the script. They are hardcoded in `seed.js`.
+Passwords are not stored in the repository. `npm run seed` reads `DEMO_PASSWORD_*` or generates a value and writes it to gitignored `backend/.demo-credentials`.
 
 | Login ID | Role | Password | Profile |
 |---|---|---|---|
-| `admin` | admin | `Admin@123` | System Admin / مدير النظام. No department row |
-| `D1001` | instructor | `Doctor@123` | Dr. Ahmed Mohamed, department CS |
-| `D1002` | instructor | `Doctor@123` | Dr. Mona Samir, department MTH |
-| `20250001` | student | `Student@123` | Amr Ali, code `20250001`, CS, level 2, admission year 2025 |
-| `20260001` | student | `Student@123` | Sara Hassan, code `20260001`, CS, level 1, admission year 2026 |
+| `admin` | admin | generated (`DEMO_PASSWORD_ADMIN`) | System Admin / مدير النظام. No department row |
+| `D1001` | instructor | generated (`DEMO_PASSWORD_INSTRUCTOR`) | Dr. Ahmed Mohamed, department CS |
+| `D1002` | instructor | generated (`DEMO_PASSWORD_INSTRUCTOR`) | Dr. Mona Samir, department MTH |
+| `20250001` | student | generated (`DEMO_PASSWORD_STUDENT`) | Amr Ali, code `20250001`, CS, level 2, admission year 2025 |
+| `20260001` | student | generated (`DEMO_PASSWORD_STUDENT`) | Sara Hassan, code `20260001`, CS, level 1, admission year 2026 |
 
 ### Semesters
 
@@ -225,32 +225,32 @@ Student codes use `5YYTTXXX`: college `5`, entry year `YY`, semester `10` or `20
 
 | Role | Login | Password | Name | Student code | Department |
 |---|---|---|---|---|---|
-| admin | `admin` | `Admin@123` | مدير النظام / System Administrator | | |
-| instructor | `doctor1` | `Doctor@123` | د. أحمد محمود / Dr. Ahmed Mahmoud | | CSE |
-| instructor | `doctor2` | `Doctor@123` | د. منى إبراهيم / Dr. Mona Ibrahim | | ECE |
-| instructor | `doctor3` | `Doctor@123` | د. خالد عبد الرحمن / Dr. Khaled Abdelrahman | | EPC |
-| instructor | `doctor4` | `Doctor@123` | د. سارة فتحي / Dr. Sara Fathy | | BSE |
-| instructor | `doctor5` | `Doctor@123` | د. يوسف حسن / Dr. Youssef Hassan | | EE |
-| student | `student1` | `Student@123` | يوسف عادل / Youssef Adel | `51910001` | CSE |
-| student | `student2` | `Student@123` | مريم حسين / Mariam Hussein | `51920002` | ECE |
-| student | `student3` | `Student@123` | عمر فاروق / Omar Farouk | `52010003` | EPC |
-| student | `student4` | `Student@123` | نورهان سعيد / Nourhan Saeed | `52020004` | CSE |
-| student | `student5` | `Student@123` | محمود رضا / Mahmoud Reda | `52110005` | ECE |
-| student | `student6` | `Student@123` | فاطمة الزهراء / Fatma Elzahraa | `52120006` | CSE |
-| student | `student7` | `Student@123` | كريم نبيل / Karim Nabil | `52210007` | CSE |
-| student | `student8` | `Student@123` | هدير مصطفى / Hadeer Mostafa | `52220008` | ECE |
-| student | `student9` | `Student@123` | علي حسن / Ali Hassan | `52310009` | CBE |
-| student | `student10` | `Student@123` | سلمى طارق / Salma Tarek | `52320010` | ARC |
-| student | `student11` | `Student@123` | حسين جمال / Hussein Gamal | `51910011` | EPC |
-| student | `student12` | `Student@123` | آية محمد / Aya Mohamed | `51920012` | CSE |
-| student | `student13` | `Student@123` | زياد أشرف / Ziad Ashraf | `52010013` | ECE |
-| student | `student14` | `Student@123` | جنى وليد / Jana Walid | `52020014` | EPC |
-| student | `student15` | `Student@123` | مصطفى عادل / Mostafa Adel | `52110015` | EPC |
-| student | `student16` | `Student@123` | رهف خالد / Rahaf Khaled | `52120016` | EE |
-| student | `student17` | `Student@123` | عبد الرحمن سامي / Abdelrahman Samy | `52210017` | EPC |
-| student | `student18` | `Student@123` | ملك ياسر / Malak Yasser | `52220018` | CSE |
-| student | `student19` | `Student@123` | حسام الدين علي / Hossam Eldin Ali | `52310019` | MEP |
-| student | `student20` | `Student@123` | رنا شريف / Rana Sherif | `52320020` | MED |
+| admin | `admin` | generated | مدير النظام / System Administrator | | |
+| instructor | `doctor1` | generated | د. أحمد محمود / Dr. Ahmed Mahmoud | | CSE |
+| instructor | `doctor2` | generated | د. منى إبراهيم / Dr. Mona Ibrahim | | ECE |
+| instructor | `doctor3` | generated | د. خالد عبد الرحمن / Dr. Khaled Abdelrahman | | EPC |
+| instructor | `doctor4` | generated | د. سارة فتحي / Dr. Sara Fathy | | BSE |
+| instructor | `doctor5` | generated | د. يوسف حسن / Dr. Youssef Hassan | | EE |
+| student | `student1` | generated | يوسف عادل / Youssef Adel | `51910001` | CSE |
+| student | `student2` | generated | مريم حسين / Mariam Hussein | `51920002` | ECE |
+| student | `student3` | generated | عمر فاروق / Omar Farouk | `52010003` | EPC |
+| student | `student4` | generated | نورهان سعيد / Nourhan Saeed | `52020004` | CSE |
+| student | `student5` | generated | محمود رضا / Mahmoud Reda | `52110005` | ECE |
+| student | `student6` | generated | فاطمة الزهراء / Fatma Elzahraa | `52120006` | CSE |
+| student | `student7` | generated | كريم نبيل / Karim Nabil | `52210007` | CSE |
+| student | `student8` | generated | هدير مصطفى / Hadeer Mostafa | `52220008` | ECE |
+| student | `student9` | generated | علي حسن / Ali Hassan | `52310009` | CBE |
+| student | `student10` | generated | سلمى طارق / Salma Tarek | `52320010` | ARC |
+| student | `student11` | generated | حسين جمال / Hussein Gamal | `51910011` | EPC |
+| student | `student12` | generated | آية محمد / Aya Mohamed | `51920012` | CSE |
+| student | `student13` | generated | زياد أشرف / Ziad Ashraf | `52010013` | ECE |
+| student | `student14` | generated | جنى وليد / Jana Walid | `52020014` | EPC |
+| student | `student15` | generated | مصطفى عادل / Mostafa Adel | `52110015` | EPC |
+| student | `student16` | generated | رهف خالد / Rahaf Khaled | `52120016` | EE |
+| student | `student17` | generated | عبد الرحمن سامي / Abdelrahman Samy | `52210017` | EPC |
+| student | `student18` | generated | ملك ياسر / Malak Yasser | `52220018` | CSE |
+| student | `student19` | generated | حسام الدين علي / Hossam Eldin Ali | `52310019` | MEP |
+| student | `student20` | generated | رنا شريف / Rana Sherif | `52320020` | MED |
 
 ### ACU import for student `51910313`
 

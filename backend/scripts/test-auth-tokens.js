@@ -1,7 +1,9 @@
 // Session-token checks. No database: the user lookup is stubbed.
 // Usage: npm run test:tokens
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const loginPassword = crypto.randomBytes(9).toString('base64url');
 
 process.env.NODE_ENV = 'development';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'local_dev_jwt_secret_at_least_32_chars';
@@ -10,7 +12,7 @@ delete process.env.JWT_REFRESH_SECRET;
 const user = {
   id: 42,
   login_id: 'token-test',
-  password_hash: bcrypt.hashSync('Secret#123', 8),
+  password_hash: bcrypt.hashSync(loginPassword, 8),
   full_name_ar: 'اختبار',
   full_name_en: 'Token Test',
   role: 'student',
@@ -124,7 +126,7 @@ function expired(payload, secret) {
     .map((layer) => `${Object.keys(layer.route.methods)[0].toUpperCase()} ${layer.route.path}`);
   assert(routes.includes('POST /refresh'), 'POST /refresh is registered');
 
-  const session = await invoke(login, { body: { login_id: user.login_id, password: 'Secret#123' } });
+  const session = await invoke(login, { body: { login_id: user.login_id, password: loginPassword } });
   assert(session.statusCode === 200 && session.body.token && session.body.refresh_token, 'login returns an access token and a refresh token');
   assert(session.body.user && session.body.user.login_id === user.login_id && !session.body.user.password_hash, 'login still returns the public user');
 
@@ -215,7 +217,7 @@ function expired(payload, secret) {
   assert(revokedRefresh.statusCode === 401 && revokedRefresh.body.error === 'SESSION_EXPIRED', 'logout revokes the refresh token');
 
   process.env.JWT_REFRESH_SECRET = '';
-  const blankSecret = await invoke(login, { body: { login_id: user.login_id, password: 'Secret#123' } });
+  const blankSecret = await invoke(login, { body: { login_id: user.login_id, password: loginPassword } });
   jwt.verify(blankSecret.body.refresh_token, process.env.JWT_SECRET);
   assert(blankSecret.statusCode === 200, 'empty JWT_REFRESH_SECRET falls back to JWT_SECRET');
 
@@ -223,7 +225,7 @@ function expired(payload, secret) {
   const oldRefresh = await invoke(refresh, { body: { refresh_token: blankSecret.body.refresh_token } });
   assert(oldRefresh.statusCode === 401, 'a refresh token from the access secret is rejected once a dedicated secret is set');
 
-  const dedicated = await invoke(login, { body: { login_id: user.login_id, password: 'Secret#123' } });
+  const dedicated = await invoke(login, { body: { login_id: user.login_id, password: loginPassword } });
   jwt.verify(dedicated.body.token, process.env.JWT_SECRET);
   jwt.verify(dedicated.body.refresh_token, process.env.JWT_REFRESH_SECRET);
   let accessSecretRejected = false;

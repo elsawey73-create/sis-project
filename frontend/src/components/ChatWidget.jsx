@@ -182,7 +182,14 @@ export default function ChatWidget() {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: value, page, confirm, lang }),
       });
-      if (!response.ok || !response.body) throw new Error('STREAM');
+      if (!response.ok) {
+        let data = {};
+        try { data = await response.json(); } catch { data = {}; }
+        const error = new Error('STREAM');
+        error.response = { status: response.status, data };
+        throw error;
+      }
+      if (!response.body) throw new Error('STREAM');
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';

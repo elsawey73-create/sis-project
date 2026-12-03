@@ -3,20 +3,12 @@ const db = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { offeringStudio } = require('../services/portal');
-
-const MAX_FILE = 1500000;
+const { decodeUpload, contentDisposition } = require('../utils/uploads');
 
 function fileFromBody(body) {
-  if (!body?.file_base64) return { file_name: null, file_mime: null, file_blob: null };
-  const raw = String(body.file_base64);
-  const base64 = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw;
-  const buf = Buffer.from(base64, 'base64');
-  if (!buf.length || buf.length > MAX_FILE) throw new HttpError(400, 'PHOTO_TOO_LARGE');
-  return {
-    file_name: String(body.file_name || 'upload').slice(0, 200),
-    file_mime: String(body.file_mime || 'application/octet-stream').slice(0, 80),
-    file_blob: buf,
-  };
+  const file = decodeUpload(body, { maxBytes: 1500000 });
+  if (!file) return { file_name: null, file_mime: null, file_blob: null };
+  return file;
 }
 
 async function ownOffering(user, offeringId) {
@@ -132,7 +124,8 @@ router.get('/materials/:id/file', authenticate, async (req, res) => {
   if (!row || !row.file_blob) throw new HttpError(404, 'NOT_FOUND');
   if (req.user.role === 'student') await enrolled(req.user.id, row.offering_id);
   else if (req.user.role === 'instructor') await ownOffering(req.user, row.offering_id);
-  res.set('Content-Disposition', `attachment; filename="${row.file_name || 'material'}"`);
+  else if (req.user.role !== 'admin') throw new HttpError(403, 'FORBIDDEN');
+  res.set('Content-Disposition', contentDisposition(row.file_name));
   res.type(row.file_mime || 'application/octet-stream');
   res.send(row.file_blob);
 });

@@ -1,23 +1,26 @@
 // Idempotent demo rows for the ACU feature set. Safe to run after the base seed.
-const bcrypt = require('bcryptjs');
 const db = require('./config/db');
+const { hashPassword } = require('./utils/passwords');
 
 async function ensureUser(loginId, ar, en, role, password) {
   const [[existing]] = await db.query('SELECT id FROM users WHERE login_id = ?', [loginId]);
   if (existing) return existing.id;
   const [created] = await db.query(
     'INSERT INTO users (login_id, password_hash, full_name_ar, full_name_en, role) VALUES (?,?,?,?,?)',
-    [loginId, await bcrypt.hash(password, 10), ar, en, role]
+    [loginId, await hashPassword(password), ar, en, role]
   );
   return created.insertId;
 }
 
+const CODE_TABLES = new Set(['faculties', 'departments', 'programs', 'courses', 'skills', 'career_tracks']);
+
 async function idByCode(table, code) {
+  if (!CODE_TABLES.has(table)) throw new Error('Unexpected lookup table');
   const [[row]] = await db.query(`SELECT id FROM ${table} WHERE code = ?`, [code]);
   return row ? row.id : null;
 }
 
-async function featureExtras() {
+async function featureExtras(passwords) {
   const facultyId = await idByCode('faculties', 'ENG') || await (async () => {
     const [created] = await db.query(
       'INSERT INTO faculties (code, name_ar, name_en) VALUES (?,?,?)',
@@ -106,11 +109,11 @@ async function featureExtras() {
     );
   }
 
-  await ensureUser('SA1001', 'أ. هدى الشافعي', 'Ms. Hoda El Shafei', 'affairs', 'Affairs@123');
-  await ensureUser('M1001', 'أ. كريم فؤاد', 'Mr. Karim Fouad', 'management', 'Manage@123');
+  await ensureUser('SA1001', 'أ. هدى الشافعي', 'Ms. Hoda El Shafei', 'affairs', passwords.affairs);
+  await ensureUser('M1001', 'أ. كريم فؤاد', 'Mr. Karim Fouad', 'management', passwords.management);
 
   const [[dept]] = await db.query("SELECT id FROM departments WHERE code = 'CS'");
-  const nour = await ensureUser('20260002', 'نور محمود', 'Nour Mahmoud', 'student', 'Student@123');
+  const nour = await ensureUser('20260002', 'نور محمود', 'Nour Mahmoud', 'student', passwords.student);
   if (dept) {
     await db.query(
       `INSERT INTO students (user_id, student_code, department_id, level, admission_year, program_id)
@@ -344,10 +347,7 @@ async function featureExtras() {
     }
   }
 
-  console.log('Feature demo data ready.');
-  console.log('  SA1001    / Affairs@123  (student affairs)');
-  console.log('  M1001     / Manage@123   (university management)');
-  console.log('  20260002  / Student@123  (Nour - financial hold)');
+  console.log('Feature demo data ready. Extra accounts: SA1001, M1001, 20260002.');
 }
 
 module.exports = { featureExtras };

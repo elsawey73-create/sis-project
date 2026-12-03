@@ -1,5 +1,6 @@
 const router = require('express').Router();
-const bcrypt = require('bcryptjs');
+const { hashPassword } = require('../utils/passwords');
+const { likeContains } = require('../utils/like');
 const db = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
@@ -83,7 +84,8 @@ router.get('/activity', async (req, res) => {
     `SELECT a.id, a.actor_id, a.action, a.entity, a.entity_id, a.detail, a.created_at,
             u.full_name_ar, u.full_name_en, u.login_id, u.role
      FROM activity_log a LEFT JOIN users u ON u.id = a.actor_id
-     ORDER BY a.id DESC LIMIT ${limit}`
+     ORDER BY a.id DESC LIMIT ?`,
+    [limit]
   );
   res.json(rows);
 });
@@ -141,7 +143,7 @@ router.get('/users', async (req, res) => {
   if (req.query.role) { conds.push('role = ?'); params.push(req.query.role); }
   if (req.query.q) {
     conds.push('(login_id LIKE ? OR full_name_ar LIKE ? OR full_name_en LIKE ?)');
-    const like = `%${req.query.q}%`;
+    const like = likeContains(req.query.q);
     params.push(like, like, like);
   }
   const [rows] = await db.query(
@@ -163,7 +165,7 @@ router.post('/users', async (req, res) => {
   const id = await withTx(async (conn) => {
     const [u] = await conn.query(
       'INSERT INTO users (login_id, password_hash, full_name_ar, full_name_en, email, role) VALUES (?,?,?,?,?,?)',
-      [login_id.trim(), await bcrypt.hash(password, 10), full_name_ar.trim(), full_name_en ? full_name_en.trim() : null, email ? email.toLowerCase().trim() : null, role]
+      [login_id.trim(), await hashPassword(password), full_name_ar.trim(), full_name_en ? full_name_en.trim() : null, email ? email.toLowerCase().trim() : null, role]
     );
     if (role === 'student')
       await conn.query('INSERT INTO students (user_id, student_code, department_id, level, admission_year) VALUES (?,?,?,?,?)',
@@ -180,7 +182,7 @@ router.put('/users/:id/password', async (req, res) => {
   if (String(req.body.password || '').length < 6) throw new HttpError(400, 'WEAK_PASSWORD');
   const [result] = await db.query(
     'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
-    [await bcrypt.hash(req.body.password, 10), req.params.id]
+    [await hashPassword(req.body.password), req.params.id]
   );
   if (!result.affectedRows) throw new HttpError(404, 'USER_NOT_FOUND');
   await audit(req.user.id, 'user.password', 'user', req.params.id, 'reset');
