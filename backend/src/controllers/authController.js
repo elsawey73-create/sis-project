@@ -3,14 +3,12 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { withTx } = require('../utils/tx');
-const { rateLimit, clientIp } = require('../utils/rateLimit');
+const { limitAuthAttempt } = require('../utils/rateLimit');
+const { hashPassword } = require('../utils/passwords');
 const { sendPasswordResetEmail } = require('../services/mail');
 const { signAccessToken, signRefreshToken, refreshSecret, isJwtError } = require('../utils/tokens');
 
 const RESET_TTL_MINUTES = 60;
-const RESET_WINDOW_MS = 15 * 60 * 1000;
-const RESET_LIMIT_IP = 30;
-const RESET_LIMIT_ID = 8;
 
 function hashResetToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -33,9 +31,6 @@ function resetPageLink(req, token) {
   return base ? `${base}${path}` : path;
 }
 
-function limited(res) {
-  return res.status(429).json({ error: 'RATE_LIMITED' });
-}
 
 function issueSession(user) {
   return {
@@ -58,6 +53,7 @@ function publicUser(u) {
 // POST /api/auth/login. The identifier is login_id, not email.
 exports.login = async (req, res) => {
   const { login_id, password } = req.body;
+  if (limitAuthAttempt(req, res, 'login', login_id)) return;
   if (!login_id || !password) {
     return res.status(400).json({ error: 'MISSING_FIELDS' });
   }
@@ -84,7 +80,7 @@ exports.refresh = async (req, res) => {
 
   let payload;
   try {
-    payload = jwt.verify(token, refreshSecret());
+    payload = jwt.verify(token, refreshSecret(), { algorithms: ['HS256'] });
   } catch (err) {
     if (isJwtError(err)) return res.status(401).json({ error: 'SESSION_EXPIRED' });
     throw err;
@@ -160,9 +156,7 @@ exports.forgotPassword = async (req, res) => {
   }
   const loginId = raw.trim();
   const email = loginId.toLowerCase();
-  const ip = clientIp(req);
-  if (!rateLimit(`pwreset:ip:${ip}`, RESET_LIMIT_IP, RESET_WINDOW_MS)) return limited(res);
-  if (!rateLimit(`pwreset:id:${email}`, RESET_LIMIT_ID, RESET_WINDOW_MS)) return limited(res);
+  if (limitAuthAttempt(req, res, 'pwreset', email)) return;
 
   // Same JSON for an unknown id, an unknown email, and an account with no address.
   if (loginId.length > 255) return res.json({ ok: true });
@@ -213,17 +207,15 @@ exports.resetPassword = async (req, res) => {
   const body = req.body || {};
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   const password = body.password;
+  if (limitAuthAttempt(req, res, 'pwconfirm', token)) return;
   if (!token || password === undefined || password === null || password === '') {
     return res.status(400).json({ error: 'MISSING_FIELDS' });
   }
   // Same minimum as admin create and admin password reset.
   if (String(password).length < 6) return res.status(400).json({ error: 'WEAK_PASSWORD' });
 
-  const ip = clientIp(req);
-  if (!rateLimit(`pwconfirm:ip:${ip}`, RESET_LIMIT_IP, RESET_WINDOW_MS)) return limited(res);
-
   const tokenHash = hashResetToken(token);
-  const passwordHash = await bcrypt.hash(String(password), 10);
+  const passwordHash = await hashPassword(password);
   const updated = await withTx(async (conn) => {
     const [rows] = await conn.query(
       `SELECT id, user_id FROM password_reset_tokens
@@ -253,14 +245,11 @@ exports.changePassword = async (req, res) => {
   const body = req.body || {};
   const current = body.current_password;
   const password = body.password;
+  if (limitAuthAttempt(req, res, 'pwchange', req.user && req.user.id)) return;
   if (typeof current !== 'string' || !current || password === undefined || password === null || password === '') {
     return res.status(400).json({ error: 'MISSING_FIELDS' });
   }
   if (String(password).length < 6) return res.status(400).json({ error: 'WEAK_PASSWORD' });
-
-  const ip = clientIp(req);
-  if (!rateLimit(`pwchange:id:${req.user.id}`, RESET_LIMIT_ID, RESET_WINDOW_MS)) return limited(res);
-  if (!rateLimit(`pwchange:ip:${ip}`, RESET_LIMIT_IP, RESET_WINDOW_MS)) return limited(res);
 
   const [rows] = await db.query(
     'SELECT id, role, password_hash FROM users WHERE id = ?',
@@ -272,7 +261,7 @@ exports.changePassword = async (req, res) => {
   const matches = await bcrypt.compare(String(current), user.password_hash);
   if (!matches) return res.status(400).json({ error: 'CURRENT_PASSWORD_INVALID' });
 
-  const passwordHash = await bcrypt.hash(String(password), 10);
+  const passwordHash = await hashPassword(password);
   const fresh = await withTx(async (conn) => {
     await conn.query(
       'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',

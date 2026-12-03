@@ -5,6 +5,7 @@ const { HttpError } = require('../utils/errors');
 const { withTx } = require('../utils/tx');
 const { notify, notifyOnce, PREFERENCE_TYPES } = require('../services/notify');
 const { runScheduledJobs } = require('../services/scheduler');
+const { likeContains } = require('../utils/like');
 
 const messages = express.Router();
 const notifications = express.Router();
@@ -33,7 +34,7 @@ messages.get('/contacts', who, async (req, res) => res.json(await contactsFor(re
 messages.get('/threads', who, async (req, res) => {
   const me = req.user.id;
   const q = String(req.query.q || '').trim();
-  const like = `%${q}%`;
+  const like = likeContains(q);
   const searchSql = q
     ? `AND (t.subject LIKE ? OR ou.full_name_ar LIKE ? OR ou.full_name_en LIKE ? OR c.code LIKE ?)`
     : '';

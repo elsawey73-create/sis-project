@@ -10,7 +10,7 @@ Give the next development pass a factual backlog. Each item names the evidence.
 
 ## Key files
 
-The evidence is the source cited on the feature pages. Remaining risk is concentrated in `frontend/src/api/axios.js` (bearer token in `localStorage`; development still derives the API host from the page hostname), `backend/src/server.js` (open CORS when `CORS_ORIGINS` is empty and `NODE_ENV` is not `production`), and `backend/src/seed.js` (demo passwords in source, seed is not one transaction).
+The evidence is the source cited on the feature pages. Remaining risk is concentrated in `frontend/src/api/axios.js` (bearer token in `localStorage`; development still derives the API host from the page hostname), `backend/src/server.js` (open CORS when `CORS_ORIGINS` is empty and `NODE_ENV` is not `production`), and `backend/src/seed.js` (seed is not one transaction). Demo passwords are no longer in source.
 
 ## Missing from the repository
 
@@ -52,10 +52,10 @@ These are descriptions of what the code does, not a penetration procedure.
 
 - With `CORS_ORIGINS` empty and `NODE_ENV` not `production`, `cors()` allows any origin (`server.js`) and the process warns at startup. Production refuses to start until the list is set.
 - The access token lasts 2 hours and the refresh token lasts 7 days. Both are stored in `localStorage`. Logout and admin password reset increment `token_version`, so those tokens fail the next request. A stolen refresh token still works until then. `authorize` uses `users.role` loaded on each request, not the role claim. The menus keep the role from the last `/auth/me` until the next load. Moving the tokens to an httpOnly cookie is a later change: it needs credentialed CORS and a fixed public origin, and the Capacitor WebView calls the API cross-origin, which is why refresh uses a JSON body.
-- `JWT_SECRET` has no code default. A local gitignored `.env` supplies it. The value is not recorded in this documentation. Production exits when it is missing or shorter than 32 characters. Database host, user, and name have defaults only outside production (`config/env.js`).
-- Seed passwords are constants in `seed.js` and are printed to the console.
-- There is no rate limit on `POST /api/auth/login`.
-- There is no HTTPS terminator, cookie flags, or security-header middleware in the repo.
+- `JWT_SECRET` has no code default. A local gitignored `.env` supplies it. The value is not recorded in this documentation. Production exits when it is missing, shorter than 32 characters, a known placeholder, or low-diversity. Database host, user, and name have defaults only outside production (`config/env.js`).
+- Seed passwords are generated into gitignored `backend/.demo-credentials` and are not printed.
+- `POST /api/auth/login` is limited per IP and per login id. See [Authentication](authentication.md).
+- The API sets security headers with helmet. Tokens stay in `localStorage` rather than cookies, so cookie flags do not apply. HTTPS is terminated by the host.
 - QR tokens are signed with a per-session secret and are embedded in a URL. The URL will sit in browser history on the phone that opens it.
 - Like search does not escape `%` and `_`.
 - Admin create accepts an optional email and stores it. Nothing sends mail.

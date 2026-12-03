@@ -6,6 +6,7 @@ const { withTx } = require('../utils/tx');
 const { attachMeetings, validateMeetings, saveMeetings } = require('../utils/meetings');
 const { occupying } = require('../domain/enrollment');
 const { visibleCodesForUser, codeLimit } = require('../domain/visibility');
+const { likeContains } = require('../utils/like');
 
 const admin = [authenticate, authorize('admin')];
 
@@ -26,7 +27,7 @@ router.get('/', authenticate, async (req, res) => {
   if (req.query.department_id) { conds.push('c.department_id = ?'); params.push(req.query.department_id); }
   if (req.query.q) {
     conds.push('(c.code LIKE ? OR c.name_ar LIKE ? OR c.name_en LIKE ?)');
-    const like = `%${req.query.q}%`;
+    const like = likeContains(req.query.q);
     params.push(like, like, like);
   }
 

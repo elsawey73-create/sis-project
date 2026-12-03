@@ -8,15 +8,6 @@ const SERIAL_PREFIX = 'Z9DEMO-';
 const SETTING_KEY = 'z9demo_dataset';
 const REGULATION_PREFIX = 'Z9DEMO ';
 
-const PASSWORDS = {
-  admin: 'AcuDemo-Admin-2026',
-  instructor: 'AcuDemo-Doctor-2026',
-  advisor: 'AcuDemo-Advisor-2026',
-  affairs: 'AcuDemo-Affairs-2026',
-  management: 'AcuDemo-Manage-2026',
-  student: 'AcuDemo-Student-2026',
-};
-
 function assertNotProduction(argv) {
   const force = argv.includes('--force');
   if (process.env.NODE_ENV === 'production' && !force) {
@@ -33,6 +24,5 @@ module.exports = {
   SERIAL_PREFIX,
   SETTING_KEY,
   REGULATION_PREFIX,
-  PASSWORDS,
   assertNotProduction,
 };

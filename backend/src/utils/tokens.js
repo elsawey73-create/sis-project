@@ -15,7 +15,7 @@ function signAccessToken(user) {
   return jwt.sign(
     { id: user.id, role: user.role, tv: Number(user.token_version || 0), typ: 'access' },
     process.env.JWT_SECRET,
-    { expiresIn: ACCESS_TTL_SECONDS }
+    { expiresIn: ACCESS_TTL_SECONDS, algorithm: 'HS256' }
   );
 }
 
@@ -23,7 +23,7 @@ function signRefreshToken(user) {
   return jwt.sign(
     { id: user.id, role: user.role, tv: Number(user.token_version || 0), typ: 'refresh' },
     refreshSecret(),
-    { expiresIn: REFRESH_TTL_SECONDS }
+    { expiresIn: REFRESH_TTL_SECONDS, algorithm: 'HS256' }
   );
 }
 

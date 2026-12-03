@@ -4,8 +4,10 @@ const { HttpError } = require('../utils/errors');
 const { answerActor, recentHistory, suggestionsFor } = require('../services/chat');
 const { insightsFor } = require('../services/chat/tools');
 const db = require('../config/db');
+const { chatBurst } = require('../utils/rateLimit');
 
 router.use(authenticate, authorize('student', 'instructor', 'advisor', 'admin'));
+router.use(chatBurst);
 
 function actor(req) {
   return { id: req.user.id, role: req.user.role };

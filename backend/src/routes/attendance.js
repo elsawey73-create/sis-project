@@ -142,7 +142,7 @@ function buildQrToken(session, classId) {
   return jwt.sign(
     { sid: Number(session.id), cid: Number(classId), ts, rnd },
     session.qr_secret,
-    { expiresIn: QR_TTL_SECONDS + QR_GRACE_SECONDS, jwtid: rnd }
+    { expiresIn: QR_TTL_SECONDS + QR_GRACE_SECONDS, jwtid: rnd, algorithm: 'HS256' }
   );
 }
 
@@ -456,7 +456,7 @@ router.post('/scan', student, async (req, res) => {
   }
 
   try {
-    const payload = jwt.verify(token, s.qr_secret, { clockTolerance: 15 });
+    const payload = jwt.verify(token, s.qr_secret, { algorithms: ['HS256'], clockTolerance: 15 });
     if (Number(payload.sid) !== Number(s.id)) throw new Error('mismatch');
   } catch {
     throw new HttpError(400, 'QR_EXPIRED');

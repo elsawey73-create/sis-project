@@ -1,20 +1,17 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const { isProduction } = require('./config/env');
+const { assertSigningSecrets } = require('./config/secrets');
 const { authenticate, authorize } = require('./middleware/auth');
 const { HttpError } = require('./utils/errors');
 const { warnIfNoResendKey } = require('./services/mail');
 const { startSchedulers } = require('./services/scheduler');
+const { apiLimiter, trustProxySetting } = require('./utils/rateLimit');
+const { validateRequest } = require('./validation/request');
 
 function assertRuntimeConfig() {
-  if (!process.env.JWT_SECRET) {
-    console.error('JWT_SECRET is required. Set it in backend/.env.');
-    process.exit(1);
-  }
-  if (isProduction() && process.env.JWT_SECRET.length < 32) {
-    console.error('JWT_SECRET must be at least 32 characters when NODE_ENV=production.');
-    process.exit(1);
-  }
+  assertSigningSecrets();
 }
 
 // Capacitor's WebView origin is not the deployed site. Android uses
@@ -29,25 +26,57 @@ function corsMiddleware() {
     console.error('Set CORS_ORIGINS (comma-separated) when NODE_ENV=production.');
     process.exit(1);
   }
+  if (list.some((origin) => origin === '*')) {
+    console.error('CORS_ORIGINS must list explicit origins. A wildcard is not allowed.');
+    process.exit(1);
+  }
   if (list.length === 0) {
     console.warn('CORS is open to every origin so a phone on the LAN can call the API. Set CORS_ORIGINS before a shared deployment.');
-    return cors();
+    // credentials stay off. An open origin list must not be paired with cookies.
+    return cors({ origin: true, credentials: false });
   }
   const origins = [...list];
   for (const origin of CAPACITOR_ORIGINS) {
     if (!origins.includes(origin)) origins.push(origin);
   }
-  return cors({ origin: origins });
+  return cors({ origin: origins, credentials: false });
+}
+
+function jsonLimit(path) {
+  if (path === '/api/attendance/scan') return '4mb';
+  if (path === '/api/features/admissions/apply') return '5mb';
+  if (/\/api\/coursework\/(offerings\/\d+\/materials|assignments\/\d+\/submit)$/.test(path)) return '3mb';
+  return '512kb';
 }
 
 assertRuntimeConfig();
 warnIfNoResendKey();
 
 const app = express();
+// Railway terminates TLS at one proxy hop. Production trusts that hop so req.ip
+// is the client. Development ignores X-Forwarded-For unless TRUST_PROXY is set.
+app.set('trust proxy', trustProxySetting());
+app.use(helmet({
+  // The API does not serve the web app. A locked CSP is safe here.
+  // cross-origin resource policy stays open so the Vite/Capacitor origins can read JSON.
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'none'"],
+    },
+  },
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginEmbedderPolicy: false,
+}));
 app.use(corsMiddleware());
-// Face photos arrive as base64 JPEG on the scan body. 4mb leaves room for a portrait
-// plus the JSON wrapper. The scan route still rejects images over 900 KB decoded.
-app.use(express.json({ limit: '4mb' }));
+app.use((req, res, next) => {
+  express.json({ limit: jsonLimit(req.path) })(req, res, next);
+});
+app.use('/api', apiLimiter);
+app.use(validateRequest);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'ACU' }));
 
@@ -76,7 +105,10 @@ app.use('/api', require('./routes/features'));
 app.use((err, req, res, next) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.code, details: err.details });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'MISSING_FIELDS' });
-  if (err.status === 413 || err.type === 'entity.too.large') return res.status(413).json({ error: 'PHOTO_TOO_LARGE' });
+  if (err.status === 413 || err.type === 'entity.too.large') {
+    if (req.path === '/api/attendance/scan') return res.status(413).json({ error: 'PHOTO_TOO_LARGE' });
+    return res.status(400).json({ error: 'PAYLOAD_TOO_LARGE' });
+  }
   if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'DUPLICATE' });
   if (err.code === 'ER_ROW_IS_REFERENCED_2') return res.status(409).json({ error: 'IN_USE' });
   if (err.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'INVALID_REFERENCE' });

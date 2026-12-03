@@ -3,13 +3,14 @@ const db = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 const { occupying } = require('../domain/enrollment');
 const { visibleCodesForUser, codeLimit } = require('../domain/visibility');
+const { likeContains } = require('../utils/like');
 
 router.use(authenticate);
 
 router.get('/', async (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) return res.json({ courses: [], students: [] });
-  const like = `%${q}%`;
+  const like = likeContains(q);
   const courseConds = ['(c.code LIKE ? OR c.name_ar LIKE ? OR c.name_en LIKE ?)'];
   const courseParams = [like, like, like];
   if (req.user.role === 'student') {

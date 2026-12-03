@@ -18,9 +18,9 @@ const {
   SERIAL_PREFIX,
   SETTING_KEY,
   REGULATION_PREFIX,
-  PASSWORDS,
   assertNotProduction,
 } = require('./prefixes');
+const { demoPasswords, credentialFileNote } = require('./credentials');
 
 const SIZES = {
   small: { students: 180, doctors: 24, advisors: 4, affairs: 2, management: 1, admins: 1, pastYears: 2, sessions: 10, admissions: 24, chats: 8, transcripts: 6 },
@@ -335,7 +335,7 @@ async function seedDemo(argv = process.argv) {
     const markCurrent = !otherCurrent;
 
     const hashes = {};
-    for (const [role, password] of Object.entries(PASSWORDS)) hashes[role] = await bcrypt.hash(password, 10);
+    for (const [role, password] of Object.entries(demoPasswords())) hashes[role] = await bcrypt.hash(password, 12);
 
     await insertRows(db, 'faculties', ['code', 'name_ar', 'name_en'], catalog.faculties);
     const facultyId = new Map();
@@ -865,7 +865,7 @@ async function seedDemo(argv = process.argv) {
           offering_id: id,
           session_date: day,
           opened_by: userId.get(offer.instructor),
-          qr_secret: 'z9demo',
+          qr_secret: crypto.randomBytes(24).toString('hex'),
           status: 'closed',
           closed_at: `${day} 10:00:00`,
           latitude: 29.9615,
@@ -880,7 +880,7 @@ async function seedDemo(argv = process.argv) {
         offering_id: offeringId.get(openOffer.key),
         session_date: iso(today),
         opened_by: userId.get(openOffer.instructor),
-        qr_secret: 'z9demo-open',
+        qr_secret: crypto.randomBytes(24).toString('hex'),
         status: 'open',
         closed_at: null,
         latitude: 29.9615,
@@ -928,7 +928,7 @@ async function seedDemo(argv = process.argv) {
         await db.query(
           `INSERT INTO qr_attendance_sessions (session_id, class_id, doctor_id, qr_token, expires_at)
            VALUES (?,?,?,?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
-          [openSession.id, offeringId.get(openOffer.key), userId.get(openOffer.instructor), `z9demo-qr-${openSession.id}`]
+          [openSession.id, offeringId.get(openOffer.key), userId.get(openOffer.instructor), crypto.randomBytes(16).toString('hex')]
         );
       }
     }
@@ -1278,7 +1278,7 @@ async function seedDemo(argv = process.argv) {
     }
     await insertRows(db, 'track_skills', ['track_id', 'skill_id', 'weight'], trackSkills);
 
-    const secret = process.env.TRANSCRIPT_SECRET || process.env.JWT_SECRET || 'acu-dev-transcript';
+    const secret = process.env.TRANSCRIPT_SECRET || process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
     const transcriptStudents = students.filter((student) => student.transcript || student.level >= 3).slice(0, size.transcripts);
     for (let index = 0; index < transcriptStudents.length; index += 1) {
       const student = transcriptStudents[index];
@@ -1471,7 +1471,7 @@ async function seedDemo(argv = process.argv) {
 
     const resetUsers = students.slice(0, 4);
     for (let i = 0; i < resetUsers.length; i += 1) {
-      const tokenHash = crypto.createHash('sha256').update(`z9demo-spent-${i}`).digest('hex');
+      const tokenHash = crypto.randomBytes(32).toString('hex');
       await db.query(
         `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, used_at)
          VALUES (?, ?, DATE_SUB(NOW(), INTERVAL 2 DAY), NOW())`,
@@ -1501,6 +1501,7 @@ async function seedDemo(argv = process.argv) {
     await verifyDemo({ students, userId, current, dates, secret });
     const seconds = ((Date.now() - started) / 1000).toFixed(1);
     console.log(`Demo data ready in ${seconds}s.`);
+    console.log(credentialFileNote());
     await printCounts();
     console.log('Sample logins:');
     console.log(`  admin        ${USER_PREFIX}admin`);

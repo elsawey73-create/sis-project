@@ -5,6 +5,7 @@ if (process.env.NODE_ENV === 'production') {
   process.exit(1);
 }
 
+const crypto = require('crypto');
 const { execSync } = require('child_process');
 const path = require('path');
 const jwt = require('jsonwebtoken');
@@ -91,7 +92,7 @@ async function call(base, method, apiPath, token, body) {
   const base = `http://127.0.0.1:${server.address().port}/api`;
 
   const stamp = Date.now().toString().slice(-8);
-  const passwordHash = await bcrypt.hash('QrTest#1', 10);
+  const passwordHash = await bcrypt.hash(crypto.randomBytes(9).toString('base64url'), 10);
   const ids = {};
 
   async function insertUser(loginId, role) {

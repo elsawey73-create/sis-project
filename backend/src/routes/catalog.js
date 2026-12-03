@@ -4,6 +4,7 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { withTx } = require('../utils/tx');
 const { visibleCodesForUser, codeLimit } = require('../domain/visibility');
+const { likeContains } = require('../utils/like');
 
 const admin = [authenticate, authorize('admin')];
 
@@ -65,7 +66,7 @@ router.get('/courses', authenticate, async (req, res) => {
   if (department_id) { conds.push('c.department_id = ?'); params.push(department_id); }
   if (q) {
     conds.push('(c.code LIKE ? OR c.name_ar LIKE ? OR c.name_en LIKE ?)');
-    const like = `%${q}%`;
+    const like = likeContains(q);
     params.push(like, like, like);
   }
   res.json(await loadCourses(conds.length ? 'WHERE ' + conds.join(' AND ') : '', params));

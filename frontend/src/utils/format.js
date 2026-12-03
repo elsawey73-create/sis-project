@@ -17,6 +17,7 @@ export function givenName(name) {
 export function errorText(err, t) {
   const d = err?.response?.data;
   const code = d?.error || 'NETWORK';
+  if (code === 'RATE_LIMITED' && typeof d?.message === 'string' && d.message) return d.message;
   let msg = t('error.' + code);
   if (msg === 'error.' + code) msg = t('error.SERVER_ERROR');
   const det = d?.details;

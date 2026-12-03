@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const QRCode = require('qrcode');
 const db = require('../../config/db');
 const { HttpError } = require('../../utils/errors');
@@ -5,8 +6,13 @@ const { getStanding } = require('../gpa');
 const { signTranscript, verifyTranscript, makeSerial } = require('../../domain/transcriptVerify');
 const { pdfBuffer } = require('../exports');
 
+let devSecret = null;
+
 function secret() {
-  return process.env.TRANSCRIPT_SECRET || process.env.JWT_SECRET || 'acu-dev-transcript';
+  const configured = process.env.TRANSCRIPT_SECRET || process.env.JWT_SECRET;
+  if (configured) return configured;
+  if (!devSecret) devSecret = crypto.randomBytes(32).toString('hex');
+  return devSecret;
 }
 
 function appBase() {

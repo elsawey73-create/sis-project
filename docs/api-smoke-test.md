@@ -47,7 +47,7 @@ The names below are the strings passed to `ok`.
 
 **Messages.** Amr's contacts include an instructor. He messages the CS102 contact. Messaging the admin user id is 403. Doctor summary `messages` is 1. Thread list length 1, unread 1, course CS102. Opening the thread clears the summary count. Doctor reply is 201. Amr sees 2 messages. Sara opening the thread is 404.
 
-**Admin.** Stats are 2 students, 2 instructors, 12 courses. Create instructor `D2001` / `Pass1234` → 201. Duplicate login id → 409. `D2001` can log in. Create course `CS999` with prerequisite CS101 → 201. Delete CS101 → `IN_USE`. A meeting with end before start → `INVALID_MEETING`. Create a second CS101 section with capacity 1 on Thursday → 201. Sara enrolling in it → `COURSE_ALREADY_IN_SEMESTER` (she is already in fall CS101). Create `GEN900`, offer it at capacity 1 with no meetings, Sara takes the seat, Amr gets `SECTION_FULL`.
+**Admin.** Stats are 2 students, 2 instructors, 12 courses. Create instructor `D2001` with a generated password → 201. Duplicate login id → 409. `D2001` can log in. Create course `CS999` with prerequisite CS101 → 201. Delete CS101 → `IN_USE`. A meeting with end before start → `INVALID_MEETING`. Create a second CS101 section with capacity 1 on Thursday → 201. Sara enrolling in it → `COURSE_ALREADY_IN_SEMESTER` (she is already in fall CS101). Create `GEN900`, offer it at capacity 1 with no meetings, Sara takes the seat, Amr gets `SECTION_FULL`.
 
 **Window.** `PUT /semesters/:id` sets the current semester's `registration_end` to yesterday and `is_current` true. Amr enrolling in IS210 → `REGISTRATION_CLOSED`. Dropping one of his still-`enrolled` rows (not a row already moved to `completed` by publish) → `REGISTRATION_CLOSED`.
 
