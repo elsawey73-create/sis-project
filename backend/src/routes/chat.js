@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
-const { answerActor, recentHistory, dailyLimit, suggestionsFor } = require('../services/chat');
+const { answerActor, recentHistory, suggestionsFor } = require('../services/chat');
 const { insightsFor } = require('../services/chat/tools');
 const db = require('../config/db');
 
@@ -24,17 +24,8 @@ router.get('/history', async (req, res) => {
   const messages = req.user.role === 'student'
     ? (await recentHistory(req.user.id)).map((row) => ({ ...row, ...unpack(row.payload_json) }))
     : await staffHistory(req.user.id);
-  const usageSql = req.user.role === 'student'
-    ? 'SELECT message_count FROM chat_usage WHERE student_id = ? AND usage_date = CURDATE()'
-    : 'SELECT message_count FROM assistant_usage WHERE user_id = ? AND usage_date = CURDATE()';
-  const [[usage]] = await db.query(usageSql, [req.user.id]);
-  const limit = dailyLimit();
-  const used = Number(usage?.message_count) || 0;
   res.json({
     messages,
-    limit,
-    used,
-    remaining: Math.max(0, limit - used),
     suggestions: suggestionsFor(actor(req), {}),
     insights: await insightsFor(actor(req)),
   });
@@ -100,7 +91,11 @@ function unpack(value) {
   try {
     const parsed = JSON.parse(value);
     if (Array.isArray(parsed)) return { blocks: parsed };
-    return { blocks: parsed.blocks || [], engine: parsed.engine || undefined };
+    return {
+      blocks: parsed.blocks || [],
+      engine: parsed.engine || undefined,
+      ...(parsed.degraded ? { degraded: true } : {}),
+    };
   } catch {
     return { blocks: [] };
   }

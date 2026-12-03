@@ -1,5 +1,4 @@
 const db = require('../../config/db');
-const { HttpError } = require('../../utils/errors');
 const { predictForStudent } = require('../predictor');
 const { planFor } = require('../advisor');
 const { answerFromContext } = require('./rules');
@@ -7,11 +6,6 @@ const { completeWithTools, toolDefinitions, replyLanguage, keepReply } = require
 const { selectTools, ALLOWED, allowed } = require('./selectTools');
 const { extractLookupQuery } = require('./lookup');
 const { executeTool, insightsFor } = require('./tools');
-
-function dailyLimit() {
-  const n = Number(process.env.CHAT_DAILY_LIMIT);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : 30;
-}
 
 async function studentContext(studentId) {
   const prediction = await predictForStudent(studentId);
@@ -56,27 +50,6 @@ async function studentContext(studentId) {
   };
 }
 
-async function reserveMessage(studentId) {
-  const limit = dailyLimit();
-  const [[before]] = await db.query(
-    'SELECT message_count FROM chat_usage WHERE student_id = ? AND usage_date = CURDATE()',
-    [studentId]
-  );
-  if (before && Number(before.message_count) >= limit) {
-    throw new HttpError(429, 'CHAT_LIMIT', { limit, used: Number(before.message_count) });
-  }
-  await db.query(
-    `INSERT INTO chat_usage (student_id, usage_date, message_count) VALUES (?, CURDATE(), 1)
-     ON DUPLICATE KEY UPDATE message_count = message_count + 1`,
-    [studentId]
-  );
-  const [[after]] = await db.query(
-    'SELECT message_count FROM chat_usage WHERE student_id = ? AND usage_date = CURDATE()',
-    [studentId]
-  );
-  return { limit, used: Number(after.message_count), remaining: Math.max(0, limit - Number(after.message_count)) };
-}
-
 async function recentHistory(studentId) {
   try {
     const [rows] = await db.query(
@@ -96,36 +69,14 @@ async function recentHistory(studentId) {
   }
 }
 
-async function reserveActor(actor) {
-  if (actor.role === 'student') return reserveMessage(actor.id);
-  const limit = dailyLimit();
-  try {
-    const [[before]] = await db.query(
-      'SELECT message_count FROM assistant_usage WHERE user_id = ? AND usage_date = CURDATE()',
-      [actor.id]
-    );
-    if (before && Number(before.message_count) >= limit) {
-      throw new HttpError(429, 'CHAT_LIMIT', { limit, used: Number(before.message_count) });
-    }
-    await db.query(
-      `INSERT INTO assistant_usage (user_id, usage_date, message_count) VALUES (?, CURDATE(), 1)
-       ON DUPLICATE KEY UPDATE message_count = message_count + 1`,
-      [actor.id]
-    );
-    const [[after]] = await db.query(
-      'SELECT message_count FROM assistant_usage WHERE user_id = ? AND usage_date = CURDATE()',
-      [actor.id]
-    );
-    return { limit, used: Number(after.message_count), remaining: Math.max(0, limit - Number(after.message_count)) };
-  } catch (error) {
-    if (error instanceof HttpError) throw error;
-    if (error.code === 'ER_NO_SUCH_TABLE') return { limit, used: 0, remaining: limit };
-    throw error;
-  }
-}
-
-async function insertMessage(actor, role, content, blocks, engine) {
-  const payload = role === 'assistant' ? JSON.stringify({ blocks: blocks || [], engine: engine || null }) : null;
+async function insertMessage(actor, role, content, blocks, engine, meta) {
+  const payload = role === 'assistant'
+    ? JSON.stringify({
+      blocks: blocks || [],
+      engine: engine || null,
+      ...(meta?.degraded ? { degraded: true } : {}),
+    })
+    : null;
   if (actor.role === 'student') {
     try {
       const [created] = await db.query(
@@ -206,20 +157,21 @@ async function answerActor(actor, message, options = {}) {
   const history = await actorHistory(actor);
   const uiLang = await uiLanguage(actor, options.lang);
   const lang = replyLanguage({ message, history, uiLang });
-  const usage = await reserveActor(actor);
   const llm = await completeWithTools({
     message,
     history,
     lang,
     tools: toolDefinitions(ALLOWED[actor.role] || []),
   });
-  const engine = llm?.ok ? 'llm' : 'rules';
-  const fallbackReason = llm?.ok ? null : (llm?.fallbackReason || 'empty');
-  let calls = engine === 'llm'
+  const modelOk = llm?.ok === true;
+  const degraded = !modelOk && llm?.degraded === true;
+  const engine = modelOk || degraded ? 'llm' : 'rules';
+  const fallbackReason = modelOk ? null : (llm?.fallbackReason || 'empty');
+  let calls = modelOk
     ? (llm.calls || []).filter((call) => allowed(actor.role, call.name))
     : selectTools(message, actor.role, options.page || {});
   // A name with no model tool call still looks the student up. Any model tool call is left as-is.
-  if (engine === 'llm' && calls.length === 0) {
+  if (modelOk && calls.length === 0) {
     const ruledLookup = selectTools(message, actor.role, options.page || {}).filter((call) => call.name === 'find_student');
     if (ruledLookup.length) calls = ruledLookup;
   }
@@ -229,7 +181,7 @@ async function answerActor(actor, message, options = {}) {
   });
   const blocks = [];
   const replies = [];
-  const modelText = engine === 'llm' ? keepReply(llm.text, lang) : '';
+  const modelText = modelOk ? keepReply(llm.text, lang) : '';
   let lookedUp = false;
   for (const call of calls) {
     try {
@@ -252,7 +204,7 @@ async function answerActor(actor, message, options = {}) {
   }
   if (!reply) reply = lang === 'ar' ? 'أقدر أساعدك في السجلات المسموح لك تشوفها.' : 'I can help with the records you are allowed to see.';
   await insertMessage(actor, 'user', message, null);
-  const messageId = await insertMessage(actor, 'assistant', reply, blocks, engine);
+  const messageId = await insertMessage(actor, 'assistant', reply, blocks, engine, degraded ? { degraded: true } : undefined);
   return {
     reply,
     blocks,
@@ -262,7 +214,7 @@ async function answerActor(actor, message, options = {}) {
     provider: engine,
     engine,
     ...(fallbackReason ? { fallbackReason } : {}),
-    ...usage,
+    ...(degraded ? { degraded: true } : {}),
   };
 }
 
@@ -270,4 +222,4 @@ async function answerStudent(studentId, message) {
   return answerActor({ id: studentId, role: 'student' }, message, {});
 }
 
-module.exports = { answerStudent, answerActor, recentHistory, dailyLimit, studentContext, suggestionsFor };
+module.exports = { answerStudent, answerActor, recentHistory, studentContext, suggestionsFor };

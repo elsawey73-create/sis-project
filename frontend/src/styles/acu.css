@@ -988,6 +988,12 @@ html[dir="rtl"] .chat-panel { transform-origin: bottom left; }
   font-weight: 800;
   letter-spacing: 0.04em;
 }
+.chat-degraded {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
 .chat-avatar { display: none; }
 
 /* ---------- Native chrome accents ---------- */

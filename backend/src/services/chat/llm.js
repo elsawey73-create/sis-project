@@ -1,5 +1,13 @@
-// OpenAI-compatible chat. Groq gpt-oss models return a reasoning field and
-// reject some request fields, so failures are logged and retried without them.
+// OpenAI-compatible chat. Google Gemini is called at its OpenAI-compatible
+// endpoint (chat/completions, Bearer key). The request omits Groq and
+// OpenAI-only fields such as reasoning and parallel_tool_calls. A 400 is
+// retried with a smaller body. Transient failures are retried, then reported
+// as degraded so the badge can stay on AI.
+
+const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+const GEMINI_MODEL = 'gemini-2.5-flash';
+const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const RETRY_DELAYS_MS = [250, 500];
 
 const TOOL_PARAMETERS = {
   type: 'object',
@@ -64,31 +72,136 @@ function parseArgs(value) {
   }
 }
 
+function contentToString(content) {
+  if (content == null) return '';
+  if (typeof content === 'string') return content;
+  if (typeof content === 'number' || typeof content === 'boolean') return String(content);
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === 'string') return part;
+      if (!part || typeof part !== 'object') return '';
+      if (part.type === 'reasoning' || part.type === 'thinking' || part.thought || part.reasoning) return '';
+      if (typeof part.text === 'string') return part.text;
+      return '';
+    }).join('');
+  }
+  if (typeof content === 'object' && typeof content.text === 'string') return content.text;
+  return '';
+}
+
+function toolCallsFromContent(content) {
+  if (!Array.isArray(content)) return [];
+  const found = [];
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue;
+    if (part.functionCall || part.function_call) {
+      const call = part.functionCall || part.function_call;
+      found.push({ id: call.id, name: call.name, arguments: call.args ?? call.arguments ?? call.input });
+    } else if (part.type === 'tool_use' || part.type === 'function' || part.type === 'tool_call') {
+      found.push(part);
+    }
+  }
+  return found;
+}
+
 function readChoice(message) {
   if (!message) return { text: '', calls: [] };
-  let text = '';
-  if (typeof message.content === 'string') text = message.content.trim();
-  else if (Array.isArray(message.content)) {
-    text = message.content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('').trim();
-  }
-  const calls = (message.tool_calls || []).map((call) => ({
-    id: call.id,
-    name: call.function?.name || call.name,
-    args: parseArgs(call.function?.arguments ?? call.arguments),
+  const text = contentToString(message.content).trim();
+  const listed = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+  const raw = listed.length ? listed : toolCallsFromContent(message.content);
+  const calls = raw.map((call, index) => ({
+    id: String(call.id || '').trim() || `call_${index + 1}`,
+    name: call.function?.name || call.name || call.functionCall?.name,
+    args: parseArgs(call.function?.arguments ?? call.arguments ?? call.functionCall?.args ?? call.input),
   })).filter((call) => call.name);
   return { text, calls };
 }
 
+function sanitizeToolCall(call, index) {
+  const name = call?.function?.name || call?.name || call?.functionCall?.name;
+  if (!name) return null;
+  const args = call.function?.arguments ?? call.arguments ?? call.functionCall?.args ?? {};
+  const sanitized = {
+    id: String(call.id || '').trim() || `call_${index + 1}`,
+    type: 'function',
+    function: {
+      name: String(name),
+      arguments: typeof args === 'string' ? args : JSON.stringify(args ?? {}),
+    },
+  };
+  if (call.extra_content) sanitized.extra_content = call.extra_content;
+  return sanitized;
+}
+
+function sanitizeMessage(message) {
+  if (!message || typeof message !== 'object') return { role: 'user', content: '' };
+  const role = message.role === 'function' ? 'tool' : (message.role || 'user');
+  if (role === 'tool') {
+    const id = String(message.tool_call_id || message.id || '').trim() || 'call_1';
+    const content = message.content == null
+      ? ''
+      : (typeof message.content === 'string' ? message.content : JSON.stringify(message.content));
+    return { role: 'tool', tool_call_id: id, content };
+  }
+  const out = { role, content: contentToString(message.content) };
+  if (role === 'assistant' && Array.isArray(message.tool_calls) && message.tool_calls.length) {
+    const calls = message.tool_calls.map(sanitizeToolCall).filter(Boolean);
+    if (calls.length) {
+      out.tool_calls = calls;
+      if (!out.content) out.content = null;
+    }
+  }
+  if (message.extra_content) out.extra_content = message.extra_content;
+  return out;
+}
+
+function toolResultMessage(call, result) {
+  const content = result == null ? '' : (typeof result === 'string' ? result : JSON.stringify(result));
+  return sanitizeMessage({
+    role: 'tool',
+    tool_call_id: call?.id,
+    content,
+  });
+}
+
+function redactSecrets(value) {
+  const key = process.env.LLM_API_KEY || '';
+  let text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
+  if (!text) return '';
+  if (key) text = text.split(key).join('[redacted]');
+  return text.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').slice(0, 500);
+}
+
 function logFailure(status, model, body) {
-  const detail = typeof body === 'string' ? body : JSON.stringify(body);
-  console.error(`LLM request failed (${status}) model=${model}: ${detail.slice(0, 2000)}`);
+  console.error(`LLM request failed (${status}) model=${model}: ${redactSecrets(body)}`);
+}
+
+function resolveLlmConfig() {
+  const provider = String(process.env.LLM_PROVIDER || '').trim().toLowerCase();
+  const google = provider === 'google';
+  const base = (process.env.LLM_BASE_URL || (google ? GEMINI_BASE_URL : OPENAI_BASE_URL)).replace(/\/$/, '');
+  const model = process.env.LLM_MODEL || (google ? GEMINI_MODEL : 'gpt-4o-mini');
+  return {
+    provider: provider || 'openai',
+    google,
+    base,
+    model,
+    key: process.env.LLM_API_KEY || '',
+  };
+}
+
+function completionsUrl(base) {
+  const trimmed = String(base || '').replace(/\/$/, '');
+  if (trimmed.endsWith('/chat/completions')) return trimmed;
+  return `${trimmed}/chat/completions`;
 }
 
 function requestBodies(model, messages, tools) {
-  const base = { model, messages };
+  const clean = (messages || []).map(sanitizeMessage);
+  const base = { model, messages: clean };
   if (!tools?.length) return [base];
-  const withTools = { ...base, tools, tool_choice: 'auto', parallel_tool_calls: false, temperature: 0.2 };
-  // Groq gpt-oss and some Qwen builds reject temperature or parallel_tool_calls.
+  // Temperature is valid on Gemini. parallel_tool_calls and reasoning fields are not.
+  const withTools = { ...base, tools, tool_choice: 'auto', temperature: 0.2 };
   return [
     withTools,
     { ...base, tools, tool_choice: 'auto' },
@@ -96,18 +209,35 @@ function requestBodies(model, messages, tools) {
   ];
 }
 
+function failureKind(result) {
+  const status = Number(result?.status) || 0;
+  if (status === 401 || status === 403) return 'auth';
+  if (result?.kind === 'timeout' || status === 408) return 'timeout';
+  if (status === 429 || (status >= 500 && status <= 599)) return 'transient';
+  if (status === 0 || result?.kind === 'network') return 'network';
+  return 'other';
+}
+
+function isTimeoutError(error) {
+  const name = String(error?.name || '');
+  const code = String(error?.cause?.code || error?.code || '');
+  const message = String(error?.message || '');
+  if (name === 'AbortError' || name === 'TimeoutError') return true;
+  if (code === 'ECONNABORTED' || code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT') return true;
+  return /aborted|timeout/i.test(message);
+}
+
 async function postChat(body, fetchImpl) {
-  const key = process.env.LLM_API_KEY;
+  const { key, base } = resolveLlmConfig();
   const model = body.model;
-  const base = (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetchImpl(`${base}/chat/completions`, {
+    const response = await fetchImpl(completionsUrl(base), {
       method: 'POST',
       signal: controller.signal,
       headers: {
-        Authorization: `Bearer ${key}`,
+        Authorization: `Bearer ${String(key).trim()}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
@@ -117,15 +247,25 @@ async function postChat(body, fetchImpl) {
     try { parsed = raw ? JSON.parse(raw) : {}; } catch { parsed = raw; }
     if (!response.ok) {
       logFailure(response.status, model, parsed);
-      return { ok: false, status: response.status, body: parsed };
+      return { ok: false, status: response.status, body: redactSecrets(parsed) };
     }
     return { ok: true, status: response.status, body: parsed };
   } catch (error) {
-    logFailure(0, model, error.message || String(error));
-    return { ok: false, status: 0, body: error.message || String(error) };
+    const timeout = isTimeoutError(error);
+    logFailure(timeout ? 408 : 0, model, error.message || String(error));
+    return {
+      ok: false,
+      status: timeout ? 408 : 0,
+      kind: timeout ? 'timeout' : 'network',
+      body: redactSecrets(error.message || String(error)),
+    };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function delay(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function isIdOnly(text) {
@@ -194,13 +334,38 @@ function buildThread({ message, history, lang }) {
 
 let missingKeyLogged = false;
 
-function logFallback(status, model) {
-  console.error(`LLM fallback status=${status} model=${model}`);
+function logFallback(status, model, fallbackReason) {
+  console.error(`LLM fallback status=${status} fallbackReason=${fallbackReason} model=${model}`);
 }
 
-async function completeWithTools({ message, tools, fetchImpl = fetch, messages, history, lang }) {
-  const model = process.env.LLM_MODEL || 'gpt-4o-mini';
-  const key = process.env.LLM_API_KEY;
+function fallbackFrom(last, model) {
+  const kind = failureKind(last);
+  const status = last?.status || 0;
+  if (kind === 'auth') {
+    const fallbackReason = `http_${status}`;
+    logFallback(status, model, fallbackReason);
+    return { ok: false, fallbackReason, error: { status, body: last?.body } };
+  }
+  if (kind === 'network') {
+    logFallback('network', model, 'network');
+    return { ok: false, fallbackReason: 'network', error: { status: 0, body: last?.body } };
+  }
+  if (kind === 'timeout') {
+    logFallback('timeout', model, 'timeout');
+    return { ok: false, degraded: true, fallbackReason: 'timeout', error: { status: 408, body: last?.body } };
+  }
+  if (kind === 'transient') {
+    const fallbackReason = `http_${status}`;
+    logFallback(status, model, fallbackReason);
+    return { ok: false, degraded: true, fallbackReason, error: { status, body: last?.body } };
+  }
+  const fallbackReason = status ? `http_${status}` : 'http_0';
+  logFallback(status || 0, model, fallbackReason);
+  return { ok: false, degraded: true, fallbackReason, error: { status, body: last?.body } };
+}
+
+async function completeWithTools({ message, tools, fetchImpl = fetch, messages, history, lang, sleep = delay }) {
+  const { model, key } = resolveLlmConfig();
   if (!key) {
     if (!missingKeyLogged) {
       console.error('LLM_API_KEY not set; assistant runs in Basic mode');
@@ -214,20 +379,25 @@ async function completeWithTools({ message, tools, fetchImpl = fetch, messages, 
     lang: lang || replyLanguage({ message, history }),
   });
   let last = null;
-  for (const body of requestBodies(model, thread, tools)) {
-    last = await postChat(body, fetchImpl);
-    if (last.ok) break;
-    if (last.status !== 400) break;
+  let retries = 0;
+  for (;;) {
+    for (const body of requestBodies(model, thread, tools)) {
+      last = await postChat(body, fetchImpl);
+      if (last.ok) break;
+      if (last.status !== 400) break;
+    }
+    if (last?.ok) break;
+    const kind = failureKind(last);
+    const retryable = kind === 'transient' || kind === 'timeout' || kind === 'network';
+    if (!retryable || retries >= 2) break;
+    retries += 1;
+    await sleep(RETRY_DELAYS_MS[retries - 1] || RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
   }
-  if (!last?.ok) {
-    const status = last?.status || 0;
-    logFallback(status, model);
-    return { ok: false, fallbackReason: `http_${status}`, error: { status, body: last?.body } };
-  }
+  if (!last?.ok) return fallbackFrom(last, model);
   const choice = last.body?.choices?.[0]?.message;
   const read = readChoice(choice);
   if (!read.text && !read.calls.length) {
-    logFallback('empty', model);
+    logFallback('empty', model, 'empty');
     return { ok: false, fallbackReason: 'empty', error: { status: 200, body: 'empty content' } };
   }
   return { ok: true, ...read, message: choice };
@@ -236,4 +406,6 @@ async function completeWithTools({ message, tools, fetchImpl = fetch, messages, 
 module.exports = {
   completeWithTools, toolDefinitions, readChoice, parseArgs, requestBodies,
   replyLanguage, systemPrompt, keepReply, buildThread, isIdOnly,
+  sanitizeMessage, toolResultMessage, resolveLlmConfig, failureKind,
+  GEMINI_BASE_URL, GEMINI_MODEL,
 };

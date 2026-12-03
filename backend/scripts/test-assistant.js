@@ -185,6 +185,7 @@ function llmMessage({ text = '', calls = [] } = {}) {
 
 function assistantQuery(sql) {
   const text = String(sql);
+  if (/chat_usage|assistant_usage/i.test(text)) throw new Error('chat usage counter is disabled');
   if (/INSERT/i.test(text)) return [{ insertId: 11, affectedRows: 1 }];
   if (/message_count/i.test(text)) return [[{ message_count: 1 }]];
   if (/preferred_lang/i.test(text)) return [[{ preferred_lang: 'ar' }]];
@@ -232,7 +233,11 @@ test('model text is kept with tool cards, and rules run only when the model fail
   const previousModel = process.env.LLM_MODEL;
   const errors = [];
   const originalError = console.error;
-  db.query = async (sql) => assistantQuery(sql);
+  const inserts = [];
+  db.query = async (sql, params) => {
+    if (/INSERT INTO/i.test(String(sql))) inserts.push(params);
+    return assistantQuery(sql);
+  };
   console.error = (...args) => errors.push(args.map((part) => String(part)).join(' '));
   process.env.LLM_API_KEY = 'secret-llm-key-do-not-log';
   process.env.LLM_MODEL = 'gpt-4o-mini';
@@ -243,6 +248,10 @@ test('model text is kept with tool cards, and rules run only when the model fail
     assert.equal(explained.engine, 'llm');
     assert.equal(explained.provider, 'llm');
     assert.equal(explained.fallbackReason, undefined);
+    assert.equal(explained.degraded, undefined);
+    assert.equal(explained.remaining, undefined);
+    assert.equal(explained.limit, undefined);
+    assert.equal(explained.used, undefined);
     assert.equal(explained.reply, explanation);
     assert.equal(explained.blocks.length, 0);
 
@@ -303,11 +312,22 @@ test('model text is kept with tool cards, and rules run only when the model fail
 
     global.fetch = async () => ({ ok: false, status: 503, text: async () => '{"error":"down"}' });
     const failed = await answerActor({ id: 1, role: 'admin' }, 'اشرحلي نظام الإنذارات المبكرة', { lang: 'ar' });
-    assert.equal(failed.engine, 'rules');
-    assert.equal(failed.provider, 'rules');
+    assert.equal(failed.engine, 'llm');
+    assert.equal(failed.provider, 'llm');
+    assert.equal(failed.degraded, true);
     assert.equal(failed.fallbackReason, 'http_503');
+    assert.equal(failed.remaining, undefined);
     assert.match(failed.reply, /أقدر أساعدك/);
-    assert.equal(errors.some((line) => line === 'LLM fallback status=503 model=gpt-4o-mini'), true);
+    assert.equal(errors.some((line) => line === 'LLM fallback status=503 fallbackReason=http_503 model=gpt-4o-mini'), true);
+    const degradedPayload = inserts.map((params) => String(params?.[3] || '')).find((payload) => payload.includes('"degraded":true'));
+    assert.match(degradedPayload, /"engine":"llm"/);
+
+    global.fetch = async () => ({ ok: false, status: 401, text: async () => '{"error":"unauthorized"}' });
+    const denied = await answerActor({ id: 1, role: 'admin' }, 'اشرحلي نظام الإنذارات المبكرة', { lang: 'ar' });
+    assert.equal(denied.engine, 'rules');
+    assert.equal(denied.provider, 'rules');
+    assert.equal(denied.degraded, undefined);
+    assert.equal(denied.fallbackReason, 'http_401');
 
     global.fetch = async () => llmMessage({ text: '', calls: [] });
     const empty = await answerActor({ id: 1, role: 'admin' }, 'اشرحلي نظام الإنذارات المبكرة', { lang: 'ar' });

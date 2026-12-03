@@ -69,7 +69,6 @@ export default function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [readyFor, setReadyFor] = useState(null);
-  const [remaining, setRemaining] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -132,7 +131,6 @@ export default function ChatWidget() {
     let alive = true;
     api.get('/chat/history').then((response) => {
       if (!alive) return;
-      setRemaining(response.data.remaining);
       setSuggestions(response.data.suggestions || []);
       setInsights(response.data.insights || []);
       setMessages((current) => {
@@ -207,11 +205,17 @@ export default function ChatWidget() {
           }
           if (event.type === 'done') {
             setTyping(false);
-            setRemaining(event.remaining);
             setSuggestions(event.suggestions || []);
             setInsights(event.insights || []);
             setMessages((current) => current.map((item, index) => index === current.length - 1
-              ? { role: 'assistant', content: event.reply || assembled, blocks: event.blocks || [], id: event.message_id, engine: event.engine }
+              ? {
+                role: 'assistant',
+                content: event.reply || assembled,
+                blocks: event.blocks || [],
+                id: event.message_id,
+                engine: event.engine,
+                degraded: event.degraded === true,
+              }
               : item));
           }
         }
@@ -255,7 +259,7 @@ export default function ChatWidget() {
             <img src="/assets/acu-crest.png" alt="" />
             <div>
               <strong>{t('nav.chat')}</strong>
-              <small>ACU{remaining != null ? ` · ${t('chat.remaining')}: ${remaining}` : ''}</small>
+              <small>ACU</small>
             </div>
             <div className="chat-head-actions">
               <button type="button" className="chat-clear" onClick={clearChat} aria-label={t('chat.clear')} title={t('chat.clear')}>
@@ -278,6 +282,9 @@ export default function ChatWidget() {
                 <div>
                   {item.role === 'assistant' && item.engine && (
                     <span className="asst-engine">{item.engine === 'llm' ? t('asst.ai') : t('asst.basic')}</span>
+                  )}
+                  {item.role === 'assistant' && item.degraded && (
+                    <p className="chat-degraded">{t('asst.degraded')}</p>
                   )}
                   {item.role === 'assistant' ? <MarkdownText text={item.content} /> : <p className="chat-bubble is-user">{item.content}</p>}
                   {item.role === 'assistant' && <AssistantBlocks blocks={item.blocks} onConfirm={(block) => send(t('asst.confirm'), { tool: block.tool, args: block.args })} />}
