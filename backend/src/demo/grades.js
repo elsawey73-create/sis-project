@@ -1,12 +1,13 @@
-const { computeTotal, gradeFromTotal } = require('../services/gpa');
+const { computeTotal, gradeFromTotal, maxes } = require('../services/gpa');
 
 // Split a mark out of 100 into the component caps the GPA service expects.
+// Classwork 60 and final 40, with no midterm. A practical course is 50 / 10 / 40.
 // The parts sum back to the same total, so published letters stay consistent.
 function splitScore(total, practical) {
   const target = Math.round(Number(total) * 100);
-  const caps = practical
-    ? [['coursework', 2000], ['midterm', 2000], ['practical', 1000], ['final_exam', 5000]]
-    : [['coursework', 3000], ['midterm', 2000], ['final_exam', 5000]];
+  const caps = Object.entries(maxes(!!practical))
+    .filter(([, cap]) => Number(cap) > 0)
+    .map(([key, cap]) => [key, Math.round(Number(cap) * 100)]);
   const capSum = caps.reduce((sum, part) => sum + part[1], 0);
   let used = 0;
   const parts = caps.map(([key, cap], index) => {

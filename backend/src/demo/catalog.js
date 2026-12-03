@@ -647,7 +647,7 @@ function buildCatalog() {
     prereq: course.prereq || [],
     coreq: course.coreq || [],
     grade_weights: course.kind === 'project' && !course.lab
-      ? JSON.stringify({ coursework: 40, midterm: 0, practical: 0, final_exam: 60 })
+      ? JSON.stringify({ coursework: 60, midterm: 0, practical: 0, final_exam: 40 })
       : null,
   }));
 

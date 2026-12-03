@@ -20,7 +20,7 @@ export default function Curriculum() {
   const requirements = useFetch(programId ? `/features/programs/${programId}/requirements` : '');
   const [req, setReq] = useState({ course_id: '', kind: 'required', min_credits: 3, elective_group: 'general' });
   const [coreq, setCoreq] = useState({ course_id: '', corequisite_id: '' });
-  const [weights, setWeights] = useState({ course_id: '', coursework: 30, midterm: 20, practical: 0, final_exam: 50 });
+  const [weights, setWeights] = useState({ course_id: '', coursework: 60, midterm: 0, practical: 0, final_exam: 40 });
 
   async function run(fn) {
     setMsg(null);
