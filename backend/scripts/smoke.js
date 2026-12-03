@@ -70,9 +70,9 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
   ok('doctor sees CS102 with 1 student', csOff && csOff.enrolled_count === 1);
   const roster = (await call('GET', `/instructor/offerings/${csOff.id}/roster`, doc)).data;
   ok('roster has Amr + practical max 10', roster.students.length === 1 && roster.max.practical === 10);
-  r = await call('PUT', `/instructor/offerings/${csOff.id}/grades`, doc, { grades: [{ enrollment_id: roster.students[0].enrollment_id, coursework: 25, midterm: 10, practical: 5, final_exam: 10 }] });
+  r = await call('PUT', `/instructor/offerings/${csOff.id}/grades`, doc, { grades: [{ enrollment_id: roster.students[0].enrollment_id, coursework: 70, practical: 5, final_exam: 10 }] });
   ok('grade above max rejected', r.status === 400 && r.data.error === 'INVALID_GRADE', JSON.stringify(r.data));
-  r = await call('PUT', `/instructor/offerings/${csOff.id}/grades`, doc, { grades: [{ enrollment_id: roster.students[0].enrollment_id, coursework: 18, midterm: 17, practical: 9, final_exam: 45 }] });
+  r = await call('PUT', `/instructor/offerings/${csOff.id}/grades`, doc, { grades: [{ enrollment_id: roster.students[0].enrollment_id, coursework: 45, practical: 8, final_exam: 36 }] });
   ok('save grades', r.data.saved === 1, JSON.stringify(r.data));
   ok('student cannot see unpublished grade', (await call('GET', '/student/grades', amr)).data.every((g) => g.code !== 'CS102'));
   // ---- QR attendance ----

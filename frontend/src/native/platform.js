@@ -15,6 +15,26 @@ const TITLES = [
   ['/student/grades', 'nav.grades'],
   ['/student/transcript', 'nav.transcript'],
   ['/student/attendance', 'nav.attendance'],
+  ['/student/predictions', 'nav.predictions'],
+  ['/student/plan', 'portal.plan'],
+  ['/student/gpa', 'portal.gpa'],
+  ['/student/exams', 'portal.exams'],
+  ['/student/work', 'portal.work'],
+  ['/student/builder', 'feat.builder'],
+  ['/student/what-if', 'feat.whatif'],
+  ['/student/audit', 'feat.audit'],
+  ['/student/billing', 'feat.billing'],
+  ['/student/passport', 'feat.passport'],
+  ['/student/waitlist', 'feat.waitlist'],
+  ['/advisor/radar', 'feat.radar'],
+  ['/admin/curriculum', 'feat.curriculum'],
+  ['/admin/regulations', 'feat.regulations'],
+  ['/admin/heatmap', 'feat.heatmap'],
+  ['/regulations', 'feat.regulations'],
+  ['/affairs', 'feat.affairs'],
+  ['/management', 'feat.management'],
+  ['/advisor/students', 'portal.advisor'],
+  ['/advisor', 'portal.advisor'],
   ['/attend', 'nav.scan'],
   ['/student/profile', 'profile.edit'],
   ['/student/password', 'password.change'],
@@ -25,6 +45,7 @@ const TITLES = [
   ['/admin/catalog', 'nav.manageCatalog'],
   ['/admin/offerings', 'nav.offerings'],
   ['/admin/users', 'nav.users'],
+  ['/admin/rooms', 'portal.rooms'],
   ['/admin', 'nav.dashboard'],
   ['/calendar', 'nav.calendar'],
   ['/catalog', 'nav.catalog'],
@@ -39,6 +60,7 @@ export function screenTitleKey(pathname) {
 
 export function isDetailPath(pathname) {
   return /^\/doctor\/(offerings|attendance)\/[^/]+/.test(pathname)
+    || /^\/advisor\/students\/[^/]+/.test(pathname)
     || /^\/messages\/[^/]+/.test(pathname)
     || pathname === '/attend'
     || pathname === '/student/profile'

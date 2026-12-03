@@ -19,7 +19,7 @@ function writeLine(doc, text, options) {
 
 async function workbookBuffer(build) {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'Unidex';
+  workbook.creator = 'Ahram Canadian University';
   await build(workbook);
   return workbook.xlsx.writeBuffer();
 }
@@ -74,7 +74,7 @@ async function sessionReportXlsx(session, students) {
 
 async function sessionReportPdf(session, students) {
   return pdfBuffer((doc) => {
-    writeLine(doc, `Unidex attendance — ${session.code}`, { size: 16 });
+    writeLine(doc, `ACU attendance — ${session.code}`, { size: 16 });
     writeLine(doc, `${session.name_en || ''} / ${session.name_ar || ''}`);
     writeLine(doc, `Date ${session.session_date} · ${session.status}`);
     writeLine(doc, `Indoor mode ${Number(session.indoor_mode) === 1 ? 'on' : 'off'} · classroom accuracy ${session.accuracy_m == null ? '—' : `${session.accuracy_m} m`}`);
@@ -105,7 +105,7 @@ async function courseReportXlsx(offering, summary, sessions) {
 
 async function courseReportPdf(offering, summary) {
   return pdfBuffer((doc) => {
-    writeLine(doc, `Unidex absence report — ${offering.code}`, { size: 16 });
+    writeLine(doc, `ACU absence report — ${offering.code}`, { size: 16 });
     writeLine(doc, `${offering.name_en || ''} / ${offering.name_ar || ''} · section ${offering.section}`);
     doc.moveDown(0.5);
     summary.forEach((s) => {
@@ -137,7 +137,7 @@ async function studentExportXlsx({ grades, attendance, schedule }) {
 async function transcriptPdf(transcript) {
   return pdfBuffer((doc) => {
     const student = transcript.student;
-    writeLine(doc, 'Unidex academic transcript', { size: 16 });
+    writeLine(doc, 'ACU academic transcript', { size: 16 });
     writeLine(doc, `${student.full_name_en || ''} / ${student.full_name_ar || ''}`);
     writeLine(doc, `${student.student_code} · ${student.department_en || student.department_ar || ''}`);
     writeLine(doc, `CGPA ${transcript.standing.cgpa ?? '—'} · earned ${transcript.standing.credits_earned}`);
@@ -155,7 +155,7 @@ async function transcriptPdf(transcript) {
 async function schedulePdf(payload) {
   return pdfBuffer((doc) => {
     const semester = payload.semester;
-    writeLine(doc, 'Unidex schedule', { size: 16 });
+    writeLine(doc, 'ACU schedule', { size: 16 });
     writeLine(doc, semester ? (semester.name_en || semester.name_ar) : '');
     doc.moveDown(0.4);
     payload.courses.forEach((course) => {
@@ -184,7 +184,7 @@ function scheduleIcs(payload) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Unidex//Schedule//EN',
+    'PRODID:-//ACU//Schedule//EN',
     'CALSCALE:GREGORIAN',
   ];
   const until = semester.end_date ? String(semester.end_date).replace(/-/g, '') + 'T235959Z' : '';
@@ -195,7 +195,7 @@ function scheduleIcs(payload) {
       const start = String(meeting.start_time).slice(0, 5).replace(':', '') + '00';
       const end = String(meeting.end_time).slice(0, 5).replace(':', '') + '00';
       lines.push('BEGIN:VEVENT');
-      lines.push(`UID:offering-${course.offering_id}-${meeting.id || meeting.day_of_week + start}@unidex`);
+      lines.push(`UID:offering-${course.offering_id}-${meeting.id || meeting.day_of_week + start}@acu.edu`);
       lines.push(`DTSTAMP:${icsStamp(new Date())}`);
       lines.push(`SUMMARY:${icsEscape(`${course.code} ${course.name_en || course.name_ar}`)}`);
       lines.push(`LOCATION:${icsEscape(meeting.room)}`);
@@ -214,6 +214,7 @@ function scheduleIcs(payload) {
 }
 
 module.exports = {
+  pdfBuffer,
   sessionReportXlsx,
   sessionReportPdf,
   courseReportXlsx,

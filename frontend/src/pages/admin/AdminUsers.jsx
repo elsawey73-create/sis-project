@@ -18,6 +18,9 @@ export default function AdminUsers() {
   if (q) params.set('q', q);
   const users = useFetch(`/admin/users?${params}`);
   const depts = useFetch('/departments');
+  const advisors = useFetch('/admin/users?role=advisor');
+  const students = useFetch('/admin/users?role=student');
+  const [assign, setAssign] = useState({ advisor_id: '', student_id: '' });
   const [form, setForm] = useState(null);
   const [msg, setMsg] = useState(null);
   const { prompt, toast } = useFeedback();
@@ -57,6 +60,23 @@ export default function AdminUsers() {
         {!form && <button className="b b-primary" onClick={() => setForm(empty)}>+ {t('common.add')}</button>}
       </div>
       <Alert type={msg?.type}>{msg?.text}</Alert>
+      <form className="portal-card" onSubmit={(e) => {
+        e.preventDefault();
+        run(() => api.post('/admin/advisors/assign', { advisor_id: Number(assign.advisor_id), student_id: Number(assign.student_id) }));
+      }}>
+        <h3 className="m0">{t('portal.assign')}</h3>
+        <div className="row">
+          <select required value={assign.advisor_id} onChange={(e) => setAssign({ ...assign, advisor_id: e.target.value })}>
+            <option value="">{t('role.advisor')}</option>
+            {(advisors.data || []).map((u) => <option key={u.id} value={u.id}>{pick(u.full_name_ar, u.full_name_en)}</option>)}
+          </select>
+          <select required value={assign.student_id} onChange={(e) => setAssign({ ...assign, student_id: e.target.value })}>
+            <option value="">{t('role.student')}</option>
+            {(students.data || []).map((u) => <option key={u.id} value={u.id}>{u.login_id} · {pick(u.full_name_ar, u.full_name_en)}</option>)}
+          </select>
+          <button className="b b-primary">{t('common.save')}</button>
+        </div>
+      </form>
       {depts.error && <LoadError error={depts.error} onRetry={depts.reload} />}
 
       {form && (
@@ -66,9 +86,9 @@ export default function AdminUsers() {
           <Field label={t('form.nameAr')}><input required value={form.full_name_ar} onChange={set('full_name_ar')} /></Field>
           <Field label={t('form.nameEn')}><input value={form.full_name_en} onChange={set('full_name_en')} /></Field>
           <Field label={t('users.role')}>
-            <select value={form.role} onChange={set('role')}>{['student', 'instructor', 'admin'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}</select>
+            <select value={form.role} onChange={set('role')}>{['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}</select>
           </Field>
-          {form.role !== 'admin' && (
+          {!['admin', 'advisor', 'affairs', 'management'].includes(form.role) && (
             <Field label={t('col.department')}>
               <select required value={form.department_id} onChange={set('department_id')}>
                 <option value="">—</option>
@@ -88,7 +108,7 @@ export default function AdminUsers() {
         <input placeholder={t('catalog.search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={role} onChange={(e) => setRole(e.target.value)}>
           <option value="">{t('users.allRoles')}</option>
-          {['student', 'instructor', 'admin'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}
+          {['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].map((r) => <option key={r} value={r}>{t('role.' + r)}</option>)}
         </select>
       </div>
 

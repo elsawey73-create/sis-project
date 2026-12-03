@@ -115,9 +115,42 @@ async function patchFeatures(conn) {
   await addColumn(conn, 'attendance_records', 'device_id', 'VARCHAR(128) NULL');
   await addColumn(conn, 'attendance_records', 'device_signals', 'VARCHAR(128) NULL');
   await addColumn(conn, 'attendance_records', 'marked_by', 'INT NULL');
+  await addColumn(conn, 'enrollments', 'approval', "ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved'");
+  await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
+  await addColumn(conn, 'offering_meetings', 'room_id', 'INT NULL');
+  const [[roleCol]] = await conn.query(
+    `SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
+  );
+  if (roleCol && !String(roleCol.t).includes('advisor')) {
+    await conn.query("ALTER TABLE users MODIFY role ENUM('student','instructor','admin','advisor') NOT NULL");
+    console.log('Added users.role advisor');
+  }
   if (await hasTable(conn, 'attendance_records') && !(await hasIndex(conn, 'attendance_records', 'idx_records_device'))) {
     await conn.query('ALTER TABLE attendance_records ADD KEY idx_records_device (session_id, device_id)');
     console.log('Added attendance_records.idx_records_device');
+  }
+}
+
+// Columns and roles added with the ACU feature set. Safe to repeat.
+async function patchAcu(conn) {
+  await addColumn(conn, 'departments', 'faculty_id', 'INT NULL');
+  await addColumn(conn, 'students', 'program_id', 'INT NULL');
+  await addColumn(conn, 'students', 'minor_program_id', 'INT NULL');
+  await addColumn(conn, 'semesters', 'drop_end', 'DATE NULL');
+  await addColumn(conn, 'courses', 'grade_weights', 'VARCHAR(200) NULL');
+  await addColumn(conn, 'enrollments', 'deprived', 'TINYINT(1) NOT NULL DEFAULT 0');
+  await addColumn(conn, 'students', 'phone', 'VARCHAR(40) NULL');
+  await addColumn(conn, 'students', 'national_id', 'VARCHAR(40) NULL');
+  const [[roleCol]] = await conn.query(
+    `SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
+  );
+  if (roleCol && (!String(roleCol.t).includes("'affairs'") || !String(roleCol.t).includes("'management'"))) {
+    await conn.query(
+      "ALTER TABLE users MODIFY role ENUM('student','instructor','admin','advisor','affairs','management') NOT NULL"
+    );
+    console.log('Added users.role affairs and management');
   }
 }
 
@@ -181,6 +214,9 @@ async function patchFeatures(conn) {
     await mark(conn, id);
     console.log(`Applied sql/${filename}`);
   }
+
+  await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
+  await patchAcu(conn);
 
   console.log(`Database \`${dbName}\` is ready.`);
   await conn.end();

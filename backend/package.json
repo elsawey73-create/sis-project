@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node scripts/migrate.js && node src/server.js",
-    "test": "node --test scripts/test-attendance-policy.js",
+    "test": "node --test scripts/test-attendance-policy.js scripts/test-predictor.js scripts/test-chat-rules.js scripts/test-assistant.js scripts/test-llm.js scripts/test-engines.js scripts/test-demo-catalog.js",
+    "llm:check": "node scripts/llm-check.js",
     "db:init": "node scripts/migrate.js",
     "seed": "node src/seed.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "seed:demo:clean": "node scripts/seed-demo-clean.js",
     "test:api": "node scripts/smoke.js",
     "test:reset": "node scripts/test-password-reset.js",
     "test:tokens": "node scripts/test-auth-tokens.js",
@@ -27,6 +30,7 @@
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
     "pdfkit": "^0.17.2",
+    "qrcode": "^1.5.4",
     "resend": "^6.39.0"
   },
   "devDependencies": {

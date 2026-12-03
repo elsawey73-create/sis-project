@@ -1,6 +1,18 @@
 export const DAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 export const hhmm = (t) => (t || '').slice(0, 5);
 
+const HONORIFIC = new Set([
+  'dr', 'mr', 'mrs', 'ms', 'miss', 'prof', 'professor', 'eng',
+  'د', 'أ', 'م', 'أستاذ', 'الدكتور', 'الدكتورة', 'المهندس', 'المهندسة',
+]);
+
+// First personal name, skipping Dr. / Ms. / د. and the same titles in Arabic.
+export function givenName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const plain = (part) => part.replace(/^[\s.]+|[\s.]+$/g, '').toLowerCase();
+  return parts.find((part) => part && !HONORIFIC.has(plain(part))) || parts[0] || '';
+}
+
 // Turn an API error into a sentence in the active language.
 export function errorText(err, t) {
   const d = err?.response?.data;
@@ -11,6 +23,8 @@ export function errorText(err, t) {
   if (det?.courses) msg += ` (${det.courses.join(', ')})`;
   else if (det?.course) msg += ` (${det.course})`;
   else if (code === 'CREDIT_LIMIT') msg += ` (${det.current}/${det.max})`;
+  else if (code === 'UNDER_MIN' && det) msg += ` (${det.current}/${det.min})`;
+  else if (code === 'FINANCIAL_HOLD' && det?.reason) msg += ` (${det.reason})`;
   else if (code === 'INVALID_GRADE') msg += ` (${det.field} ≤ ${det.max})`;
   else if ((code === 'TOO_FAR' || code === 'GPS_INACCURATE') && det) {
     const studentAcc = det.student_accuracy_m ?? det.accuracy_m;
@@ -27,7 +41,7 @@ export function errorText(err, t) {
 }
 
 export const gradeTotal = (g, hasPractical) => {
-  const keys = hasPractical ? ['coursework', 'midterm', 'practical', 'final_exam'] : ['coursework', 'midterm', 'final_exam'];
+  const keys = hasPractical ? ['coursework', 'practical', 'final_exam'] : ['coursework', 'final_exam'];
   if (keys.some((k) => g[k] === '' || g[k] === null || g[k] === undefined)) return null;
   return Math.round(keys.reduce((s, k) => s + Number(g[k]), 0) * 100) / 100;
 };

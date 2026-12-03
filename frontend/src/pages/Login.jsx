@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, homeByRole } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import Brand from '../components/Brand';
-import LanguageSwitcher from '../components/LanguageSwitcher';
-import ThemeSwitcher from '../components/ThemeSwitcher';
+import AuthStage from '../components/shell/AuthStage';
 
 export default function Login() {
   const { user, login } = useAuth();
@@ -36,49 +34,33 @@ export default function Login() {
   }
 
   return (
-    <div className="center">
-      <form className="card login-card" onSubmit={handleSubmit}>
-        <div className="login-top">
-          <ThemeSwitcher />
-          <LanguageSwitcher />
-        </div>
-
-        <div className="login-head">
-          <Brand large />
-        </div>
-
-        <h2 className="login-title">{t('login.title')}</h2>
-
-        <label>{t('login.id')}</label>
-        <input
-          type="text"
-          dir="ltr"
-          autoComplete="username"
-          value={loginId}
-          onChange={(e) => setLoginId(e.target.value)}
-          required
-        />
-
-        <label>{t('login.password')}</label>
-        <input
-          type="password"
-          dir="ltr"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-
-        {errorCode && <div className="error">{t('error.' + errorCode)}</div>}
-
-        <button className="btn" disabled={submitting}>
-          {submitting ? t('login.submitting') : t('login.submit')}
-        </button>
-
-        <p className="center-text">
-          <Link to="/forgot-password">{t('login.forgot')}</Link>
-        </p>
-      </form>
-    </div>
+    <AuthStage
+      title={t('login.title')}
+      onSubmit={handleSubmit}
+      footer={<p><Link to="/forgot-password">{t('login.forgot')}</Link> · <Link to="/apply">{t('feat.apply')}</Link></p>}
+    >
+      <label>{t('login.id')}</label>
+      <input
+        type="text"
+        dir="ltr"
+        autoComplete="username"
+        value={loginId}
+        onChange={(e) => setLoginId(e.target.value)}
+        required
+      />
+      <label>{t('login.password')}</label>
+      <input
+        type="password"
+        dir="ltr"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+      />
+      {errorCode && <div className="error">{t('error.' + errorCode)}</div>}
+      <button className="btn" disabled={submitting}>
+        {submitting ? t('login.submitting') : t('login.submit')}
+      </button>
+    </AuthStage>
   );
 }

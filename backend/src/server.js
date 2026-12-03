@@ -49,7 +49,7 @@ app.use(corsMiddleware());
 // plus the JSON wrapper. The scan route still rejects images over 900 KB decoded.
 app.use(express.json({ limit: '4mb' }));
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Unidex' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'ACU' }));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api', require('./routes/catalog')); // departments, courses, semesters, instructors
@@ -58,6 +58,10 @@ app.use('/api/enrollments', require('./routes/enrollments'));
 app.use('/api/instructor', require('./routes/instructor'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/attendance', require('./routes/attendance'));
+app.use('/api/predictions', require('./routes/predictions'));
+app.use('/api/chat', require('./routes/chat'));
+app.use('/api/coursework', require('./routes/coursework'));
+app.use('/api/advisor', require('./routes/advisor'));
 app.use('/api/search', require('./routes/search'));
 app.use('/api/calendar', require('./routes/calendar'));
 const { messages, notifications } = require('./routes/messages');
@@ -66,6 +70,7 @@ app.use('/api/notifications', notifications);
 
 app.get('/api/admin/ping', authenticate, authorize('admin'), (req, res) => res.json({ message: 'Hello admin' }));
 app.use('/api/admin', require('./routes/admin'));
+app.use('/api', require('./routes/features'));
 
 // Turn thrown errors into { error: CODE }. The frontend translates the code.
 app.use((err, req, res, next) => {
@@ -80,5 +85,5 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, '0.0.0.0', () => console.log(`Unidex API running on http://localhost:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`ACU API running on http://localhost:${PORT}`));
 startSchedulers();

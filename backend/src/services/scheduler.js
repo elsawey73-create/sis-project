@@ -54,9 +54,15 @@ async function sendExamReminders() {
   }
 }
 
+async function runFeatureJobs() {
+  const { expireDue } = require('./features/waitlist');
+  await expireDue();
+}
+
 async function runScheduledJobs() {
   await closeDueSessions();
   await sendExamReminders();
+  await runFeatureJobs();
 }
 
 function startSchedulers() {
@@ -69,4 +75,4 @@ function startSchedulers() {
   if (typeof first.unref === 'function') first.unref();
 }
 
-module.exports = { startSchedulers, runScheduledJobs, closeDueSessions, sendExamReminders };
+module.exports = { startSchedulers, runScheduledJobs, closeDueSessions, sendExamReminders, runFeatureJobs };

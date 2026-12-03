@@ -18,6 +18,8 @@ router.get('/stats', async (req, res) => {
     semester: cur || null,
     students: await one("SELECT COUNT(*) AS n FROM users WHERE role = 'student'"),
     instructors: await one("SELECT COUNT(*) AS n FROM users WHERE role = 'instructor'"),
+    advisors: await one("SELECT COUNT(*) AS n FROM users WHERE role = 'advisor'"),
+    rooms: await one('SELECT COUNT(*) AS n FROM rooms'),
     courses: await one('SELECT COUNT(*) AS n FROM courses'),
     offerings: await one('SELECT COUNT(*) AS n FROM course_offerings WHERE semester_id = ?', [sid]),
     enrollments: await one(
@@ -37,6 +39,13 @@ router.get('/stats', async (req, res) => {
        WHERE s.status = 'closed' AND o.semester_id = ?`,
       [sid]
     ),
+    attendance_possible: await one(
+      `SELECT COUNT(*) AS n FROM enrollments e
+       JOIN course_offerings o ON o.id = e.offering_id AND o.semester_id = ?
+       JOIN attendance_sessions s ON s.offering_id = o.id AND s.status = 'closed'
+       WHERE ${occupying('e.status')}`,
+      [sid]
+    ),
     published_grades: await one(
       `SELECT COUNT(*) AS n FROM grades g JOIN enrollments e ON e.id = g.enrollment_id
        JOIN course_offerings o ON o.id = e.offering_id WHERE g.published = 1 AND o.semester_id = ?`,
@@ -49,6 +58,21 @@ router.get('/stats', async (req, res) => {
         [sid]
       );
       return row.n == null ? null : Math.round(Number(row.n) * 10) / 10;
+    })(),
+    recent_classes: await (async () => {
+      const [rows] = await db.query(
+        `SELECT o.id, c.code, c.name_ar, c.name_en, u.full_name_ar, u.full_name_en,
+                (SELECT day_of_week FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS day_of_week,
+                (SELECT start_time FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS start_time,
+                (SELECT room FROM offering_meetings WHERE offering_id = o.id ORDER BY start_time LIMIT 1) AS room
+         FROM course_offerings o
+         JOIN courses c ON c.id = o.course_id
+         LEFT JOIN users u ON u.id = o.instructor_id
+         WHERE o.semester_id = ?
+         ORDER BY o.id DESC LIMIT 6`,
+        [sid]
+      );
+      return rows;
     })(),
   });
 });
@@ -103,7 +127,7 @@ router.get('/backup', async (req, res) => {
   };
   await audit(req.user.id, 'backup.download', 'database', null, 'json');
   res.set('Cache-Control', 'no-store');
-  res.set('Content-Disposition', 'attachment; filename="unidex-backup.json"');
+  res.set('Content-Disposition', 'attachment; filename="acu-backup.json"');
   res.json({
     exported_at: new Date().toISOString(),
     omitted: ['password_hash', 'qr_secret', 'password_reset_tokens', 'attendance_records.photo', 'course_evaluations'],
@@ -130,11 +154,11 @@ router.get('/users', async (req, res) => {
 
 router.post('/users', async (req, res) => {
   const { login_id, password, full_name_ar, full_name_en, email, role, department_id, level } = req.body;
-  if (!login_id || !password || !full_name_ar || !['student', 'instructor', 'admin'].includes(role))
+  if (!login_id || !password || !full_name_ar || !['student', 'instructor', 'admin', 'advisor', 'affairs', 'management'].includes(role))
     throw new HttpError(400, 'MISSING_FIELDS');
   if (!/^[A-Za-z0-9_-]{3,30}$/.test(login_id)) throw new HttpError(400, 'INVALID_LOGIN_ID');
   if (String(password).length < 6) throw new HttpError(400, 'WEAK_PASSWORD');
-  if (role !== 'admin' && !department_id) throw new HttpError(400, 'MISSING_FIELDS');
+  if (!['admin', 'advisor', 'affairs', 'management'].includes(role) && !department_id) throw new HttpError(400, 'MISSING_FIELDS');
 
   const id = await withTx(async (conn) => {
     const [u] = await conn.query(
@@ -160,6 +184,39 @@ router.put('/users/:id/password', async (req, res) => {
   );
   if (!result.affectedRows) throw new HttpError(404, 'USER_NOT_FOUND');
   await audit(req.user.id, 'user.password', 'user', req.params.id, 'reset');
+  res.json({ ok: true });
+});
+
+router.get('/rooms', async (req, res) => {
+  const [rows] = await db.query('SELECT * FROM rooms ORDER BY building, code');
+  res.json(rows);
+});
+
+router.post('/rooms', async (req, res) => {
+  const code = String(req.body.code || '').trim();
+  const building = String(req.body.building || '').trim();
+  if (!code || !building) throw new HttpError(400, 'MISSING_FIELDS');
+  const [created] = await db.query(
+    'INSERT INTO rooms (code, building, floor_label, name_ar, name_en) VALUES (?,?,?,?,?)',
+    [code, building, req.body.floor_label || null, req.body.name_ar || null, req.body.name_en || null]
+  );
+  res.status(201).json({ id: created.insertId });
+});
+
+router.delete('/rooms/:id', async (req, res) => {
+  await db.query('DELETE FROM rooms WHERE id = ?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+router.post('/advisors/assign', async (req, res) => {
+  const advisorId = Number(req.body.advisor_id);
+  const studentId = Number(req.body.student_id);
+  if (!advisorId || !studentId) throw new HttpError(400, 'MISSING_FIELDS');
+  await db.query(
+    `INSERT INTO advisor_students (advisor_id, student_id) VALUES (?,?)
+     ON DUPLICATE KEY UPDATE advisor_id = VALUES(advisor_id)`,
+    [advisorId, studentId]
+  );
   res.json({ ok: true });
 });
 

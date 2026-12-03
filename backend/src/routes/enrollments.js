@@ -17,15 +17,16 @@ router.get('/me', async (req, res) => {
     : await db.query('SELECT *, (CURDATE() BETWEEN registration_start AND registration_end) AS registration_open FROM semesters WHERE is_current = 1 LIMIT 1');
   if (!sem) return res.json({ semester: null, courses: [], total_credits: 0, max_credits: 18 });
 
+  const approvedOnly = req.query.approved === '1' ? "AND e.approval = 'approved'" : '';
   const [rows] = await db.query(
-    `SELECT e.id AS enrollment_id, e.status, o.id AS offering_id, o.section,
+    `SELECT e.id AS enrollment_id, e.status, e.approval, o.id AS offering_id, o.section,
             c.code, c.name_ar, c.name_en, c.credit_hours,
             u.full_name_ar AS instructor_ar, u.full_name_en AS instructor_en
      FROM enrollments e
      JOIN course_offerings o ON o.id = e.offering_id
      JOIN courses c ON c.id = o.course_id
      JOIN users u ON u.id = o.instructor_id
-     WHERE e.student_id = ? AND o.semester_id = ? AND ${occupying('e.status')}
+     WHERE e.student_id = ? AND o.semester_id = ? AND ${occupying('e.status')} ${approvedOnly}
      ORDER BY c.code`,
     [req.user.id, sem.id]
   );
@@ -49,7 +50,7 @@ async function mySchedule(req) {
      FROM enrollments e
      JOIN course_offerings o ON o.id = e.offering_id
      JOIN courses c ON c.id = o.course_id
-     WHERE e.student_id = ? AND o.semester_id = ? AND ${occupying('e.status')}
+     WHERE e.student_id = ? AND o.semester_id = ? AND ${occupying('e.status')} AND e.approval = 'approved'
      ORDER BY c.code`,
     [req.user.id, sem.id]
   );
@@ -59,7 +60,7 @@ async function mySchedule(req) {
 
 router.get('/me/schedule.ics', async (req, res) => {
   const payload = await mySchedule(req);
-  res.set('Content-Disposition', 'attachment; filename="unidex-schedule.ics"');
+  res.set('Content-Disposition', 'attachment; filename="acu-schedule.ics"');
   res.type('text/calendar');
   res.send(scheduleIcs(payload));
 });
@@ -67,7 +68,7 @@ router.get('/me/schedule.ics', async (req, res) => {
 router.get('/me/schedule.pdf', async (req, res) => {
   const payload = await mySchedule(req);
   const body = await schedulePdf(payload);
-  res.set('Content-Disposition', 'attachment; filename="unidex-schedule.pdf"');
+  res.set('Content-Disposition', 'attachment; filename="acu-schedule.pdf"');
   res.type('application/pdf');
   res.send(Buffer.from(body));
 });

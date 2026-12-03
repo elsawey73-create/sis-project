@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
-import Brand from '../components/Brand';
-import LanguageSwitcher from '../components/LanguageSwitcher';
-import ThemeSwitcher from '../components/ThemeSwitcher';
+import AuthStage from '../components/shell/AuthStage';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function ForgotPassword() {
@@ -29,48 +27,32 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="center">
-      <form className="card login-card reset-card" onSubmit={handleSubmit}>
-        <div className="login-top">
-          <ThemeSwitcher />
-          <LanguageSwitcher />
+    <AuthStage
+      title={t('reset.requestTitle')}
+      hint={t('reset.requestHint')}
+      onSubmit={handleSubmit}
+      footer={<p><Link to="/login">{t('reset.backToLogin')}</Link></p>}
+    >
+      <label htmlFor="reset-identifier">{t('reset.identifier')}</label>
+      <input
+        id="reset-identifier"
+        type="text"
+        dir="ltr"
+        autoComplete="username"
+        value={identifier}
+        onChange={(e) => setIdentifier(e.target.value)}
+        required
+      />
+      {errorCode && <div className="error">{t('error.' + errorCode)}</div>}
+      {accepted && (
+        <div className="alert alert-success" role="status">
+          <p className="m0"><strong>{t('reset.checkEmail')}</strong></p>
+          <p className="m0">{t('reset.checkEmailHint')}</p>
         </div>
-
-        <div className="login-head">
-          <Brand large />
-        </div>
-
-        <h2 className="login-title">{t('reset.requestTitle')}</h2>
-        <p className="muted">{t('reset.requestHint')}</p>
-
-        <label htmlFor="reset-identifier">{t('reset.identifier')}</label>
-        <input
-          id="reset-identifier"
-          type="text"
-          dir="ltr"
-          autoComplete="username"
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          required
-        />
-
-        {errorCode && <div className="error">{t('error.' + errorCode)}</div>}
-
-        {accepted && (
-          <div className="alert alert-success" role="status">
-            <p className="m0"><strong>{t('reset.checkEmail')}</strong></p>
-            <p className="m0">{t('reset.checkEmailHint')}</p>
-          </div>
-        )}
-
-        <button className="btn" disabled={submitting}>
-          {submitting ? t('reset.submitting') : t('reset.submit')}
-        </button>
-
-        <p className="center-text">
-          <Link to="/login">{t('reset.backToLogin')}</Link>
-        </p>
-      </form>
-    </div>
+      )}
+      <button className="btn" disabled={submitting}>
+        {submitting ? t('reset.submitting') : t('reset.submit')}
+      </button>
+    </AuthStage>
   );
 }

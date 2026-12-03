@@ -4,16 +4,15 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
 import { errorText } from '../utils/format';
 import { startLecture } from '../utils/lecture';
 import LanguageSwitcher from '../components/LanguageSwitcher';
-import ThemeSwitcher from '../components/ThemeSwitcher';
 import { Alert } from '../components/ui';
 import Icon from './icons';
 import QrScanner from './QrScanner';
 import { isDetailPath, screenTitleKey } from './platform';
+import ChatWidget from '../components/ChatWidget';
 
 const TABS = {
   student: [
@@ -34,10 +33,34 @@ const TABS = {
     { to: '/admin/offerings', key: 'nav.offerings', icon: 'calendar' },
     { to: '/admin/users', key: 'nav.users', icon: 'users' },
   ],
+  advisor: [
+    { to: '/advisor', key: 'portal.advisor', icon: 'users', end: true },
+    { to: '/advisor/radar', key: 'feat.radar', icon: 'grades' },
+    { to: '/notifications', key: 'nav.notifications', icon: 'bell', badge: 'notifications' },
+  ],
+  affairs: [
+    { to: '/affairs', key: 'nav.dashboard', icon: 'home', end: true },
+    { to: '/notifications', key: 'nav.notifications', icon: 'bell', badge: 'notifications' },
+  ],
+  management: [
+    { to: '/management', key: 'nav.dashboard', icon: 'home', end: true },
+    { to: '/regulations', key: 'feat.regulations', icon: 'book' },
+  ],
 };
 
 const MORE = {
   student: [
+    ['/student/predictions', 'nav.predictions', 'grades'],
+    ['/student/plan', 'portal.plan', 'book'],
+    ['/student/gpa', 'portal.gpa', 'grades'],
+    ['/student/exams', 'portal.exams', 'calendar'],
+    ['/student/work', 'portal.work', 'doc'],
+    ['/student/builder', 'feat.builder', 'calendar'],
+    ['/student/what-if', 'feat.whatif', 'grades'],
+    ['/student/audit', 'feat.audit', 'book'],
+    ['/student/billing', 'feat.billing', 'doc'],
+    ['/student/passport', 'feat.passport', 'grades'],
+    ['/student/waitlist', 'feat.waitlist', 'book'],
     ['/student/registration', 'nav.registration', 'book'],
     ['/student/transcript', 'nav.transcript', 'doc'],
     ['/catalog', 'nav.catalog', 'catalog'],
@@ -51,9 +74,20 @@ const MORE = {
     ['/notifications', 'nav.notifications', 'bell'],
   ],
   admin: [
+    ['/admin/rooms', 'portal.rooms', 'catalog'],
+    ['/admin/curriculum', 'feat.curriculum', 'catalog'],
+    ['/admin/regulations', 'feat.regulations', 'book'],
+    ['/admin/heatmap', 'feat.heatmap', 'calendar'],
     ['/calendar', 'nav.calendar', 'calendar'],
     ['/catalog', 'nav.catalog', 'catalog'],
     ['/notifications', 'nav.notifications', 'bell'],
+  ],
+  advisor: [
+    ['/advisor/radar', 'feat.radar', 'grades'],
+  ],
+  affairs: [],
+  management: [
+    ['/regulations', 'feat.regulations', 'book'],
   ],
 };
 
@@ -64,19 +98,16 @@ function tabOn(tab, pathname) {
 }
 
 export function NativeChrome() {
-  const { preference } = useTheme();
   useEffect(() => {
-    const nav = getComputedStyle(document.documentElement).getPropertyValue('--color-nav').trim();
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');
       meta.setAttribute('name', 'theme-color');
       document.head.appendChild(meta);
     }
-    if (nav) meta.setAttribute('content', nav);
-    // Both themes keep a dark navigation chrome, so status icons stay light.
+    meta.setAttribute('content', '#0B1F45');
     SystemBars.setStyle({ style: SystemBarsStyle.Dark }).catch(() => {});
-  }, [preference]);
+  }, []);
   return null;
 }
 
@@ -126,10 +157,12 @@ export default function NativeShell() {
   return (
     <div className="native-shell">
       <header className="native-topbar">
-        {showBack && (
+        {showBack ? (
           <button type="button" className="native-back" onClick={() => navigate(-1)} aria-label={t('native.back')}>
             <Icon name="back" />
           </button>
+        ) : (
+          <img className="native-mark" src="/assets/acu-crest.png" alt="" />
         )}
         <h1 className="native-top-title">{title}</h1>
       </header>
@@ -185,7 +218,6 @@ export default function NativeShell() {
             </div>
           </div>
           <div className="native-sheet-tools">
-            <ThemeSwitcher />
             <LanguageSwitcher />
           </div>
           <div className="native-stack">
@@ -204,6 +236,7 @@ export default function NativeShell() {
 
       {sessions && <SessionSheet onClose={() => setSessions(false)} />}
       {scanning && <QrScanner onClose={() => setScanning(false)} />}
+      <ChatWidget />
     </div>
   );
 }

@@ -3,18 +3,20 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
-import WeeklySchedule from '../../components/WeeklySchedule';
-import { Alert, LoadError, Loading, Stat, Tag } from '../../components/ui';
+import { Alert, LoadError, Loading, Tag } from '../../components/ui';
 import { useFeedback } from '../../context/FeedbackContext';
 import { isNativeApp } from '../../native/platform';
 import { DoctorHomeNative } from '../../native/views';
-import { errorText, hhmm } from '../../utils/format';
+import { errorText, givenName, hhmm } from '../../utils/format';
 import BleStatus from '../../native/BleStatus';
 import { startLecture } from '../../utils/lecture';
+import Glyph, { IconCircle } from '../../components/shell/Icons';
+
+const DAY_ORDER = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function DoctorHome() {
   const { user } = useAuth();
-  const { t, pick } = useLanguage();
+  const { t, pick, lang } = useLanguage();
   const navigate = useNavigate();
   const { data, error, loading, reload } = useFetch('/instructor/offerings');
   const [actionError, setActionError] = useState('');
@@ -25,6 +27,7 @@ export default function DoctorHome() {
   const { toast } = useFeedback();
   const stats = useFetch('/instructor/stats');
   const limits = useFetch('/attendance/settings');
+  const semesters = useFetch('/semesters');
   const indoorOn = indoorChoice == null ? !!limits.data?.indoorDefault : indoorChoice;
 
   async function startAttendance(o) {
@@ -53,42 +56,43 @@ export default function DoctorHome() {
   if (error || data == null) return <LoadError error={error} onRetry={reload} />;
   const items = data.flatMap((o) => o.meetings.map((m) => ({
     ...m, code: o.code, section: o.section, name_ar: o.name_ar, name_en: o.name_en,
-  })));
+  }))).sort((a, b) => DAY_ORDER.indexOf(a.day_of_week) - DAY_ORDER.indexOf(b.day_of_week) || String(a.start_time).localeCompare(String(b.start_time)));
   const open = data.filter((o) => o.open_session_id);
   const pending = data.filter((o) => Number(o.pending_grades) > 0);
   const pendingTotal = data.reduce((n, o) => n + Number(o.pending_grades || 0), 0);
+  const students = data.reduce((n, o) => n + Number(o.enrolled_count || 0), 0);
+  const name = pick(user.full_name_ar, user.full_name_en);
+  const first = givenName(name);
+  const dept = user.instructor ? pick(user.instructor.department_ar, user.instructor.department_en) : '';
+  const current = (semesters.data || []).find((row) => row.is_current);
+  const semester = current ? pick(current.name_ar, current.name_en) : '';
+  const dayLabel = (day) => (lang === 'en' ? t('day.long.' + day) : t('day.' + day));
 
-  const autoCloseField = (
-    <label className="field">
-      <span>{t('att.autoClose')}</span>
-      <select value={autoClose} onChange={(e) => setAutoClose(e.target.value)}>
-        <option value="">{t('att.autoCloseOff')}</option>
-        <option value="10">10</option>
-        <option value="20">20</option>
-        <option value="40">40</option>
-      </select>
-    </label>
-  );
-
-  const indoorField = (
-    <label className="field">
-      <span>{t('att.indoor')}</span>
-      <input type="checkbox" checked={indoorOn} onChange={(e) => setIndoorChoice(e.target.checked)} />
-      <span className="muted small">{t('att.indoorHint')}</span>
-      {starting && (
-        <span className="muted small">
-          {t('att.locating')}{liveAccuracy == null ? '' : ` ${liveAccuracy} m`}
-        </span>
-      )}
-    </label>
+  const controls = (
+    <div className="stack">
+      <label className="field">
+        <span>{t('att.autoClose')}</span>
+        <select value={autoClose} onChange={(e) => setAutoClose(e.target.value)}>
+          <option value="">{t('att.autoCloseOff')}</option>
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="40">40</option>
+        </select>
+      </label>
+      <label className="field">
+        <span>{t('att.indoor')}</span>
+        <input type="checkbox" checked={indoorOn} onChange={(e) => setIndoorChoice(e.target.checked)} />
+        <span className="muted small">{t('att.indoorHint')}</span>
+        {starting && <span className="muted small">{t('att.locating')}{liveAccuracy == null ? '' : ` ${liveAccuracy} m`}</span>}
+      </label>
+      <BleStatus />
+    </div>
   );
 
   if (isNativeApp()) {
     return (
       <>
-        {autoCloseField}
-        {indoorField}
-        <BleStatus />
+        {controls}
         <DoctorHomeNative
           user={user}
           data={data}
@@ -105,119 +109,121 @@ export default function DoctorHome() {
 
   return (
     <>
-      <div className="card">
-        <h2 className="m0">{t('home.welcome')} {pick(user.full_name_ar, user.full_name_en)}</h2>
-        <Alert>{actionError}</Alert>
-      </div>
-      <div className="grid-3 gap-top">
-        <Stat label={t('home.sections')} value={data.length} />
-        <Stat label={t('home.pendingGrades')} value={pendingTotal} />
-        <Stat label={t('home.openSessions')} value={open.length} />
-      </div>
-      {stats.data?.courses?.length > 0 && (
-        <div className="card gap-top">
-          <h3 className="m0">{t('att.courseStats')}</h3>
-          <div className="table-wrap gap-top">
-            <table className="table table-cards">
-              <thead><tr><th>{t('col.course')}</th><th>{t('att.attendancePct')}</th><th>{t('att.absent')}</th><th>{t('grade.total')}</th></tr></thead>
-              <tbody>
-                {stats.data.courses.map((course) => (
-                  <tr key={course.id}>
-                    <td className="card-title" data-label={t('col.course')}><strong>{course.code}</strong> {pick(course.name_ar, course.name_en)}</td>
-                    <td data-label={t('att.attendancePct')}>{course.attendance_pct == null ? '—' : `${course.attendance_pct}%`}</td>
-                    <td data-label={t('att.absent')}>{course.absent}</td>
-                    <td data-label={t('grade.total')}>{course.average_grade ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-      <div className="card gap-top row between">
+      <header className="hero">
         <div>
-          <h3 className="m0">{t('att.startLecture')}</h3>
-          <p className="muted small m0">{t('att.startLectureHint')}</p>
-          <BleStatus />
+          <h1>{t('home.hello').replace('{name}', first)}</h1>
+          <p className="hero-meta">
+            {t('role.instructor')}{user.login_id ? <> · <bdi>{user.login_id}</bdi></> : null}
+            {dept ? ` · ${dept}` : ''}
+          </p>
         </div>
-        <div className="row">{autoCloseField}{indoorField}</div>
-      </div>
-
-      <div className="card gap-top">
-        <h3 className="m0">{t('home.openSessions')}</h3>
-        {open.length === 0 ? <p className="muted">{t('home.noneOpen')}</p> : (
-          <div className="table-wrap">
-            <table className="table table-cards">
-              <thead><tr><th>{t('col.code')}</th><th>{t('col.course')}</th><th /></tr></thead>
-              <tbody>
-                {open.map((o) => (
-                  <tr key={o.id}>
-                    <td className="card-title" data-label={t('col.code')}><strong>{o.code}</strong></td>
-                    <td data-label={t('col.course')}>{pick(o.name_ar, o.name_en)} <Tag kind="ok">{t('att.live')}</Tag></td>
-                    <td data-label="" className="actions">
-                      <button className="b b-primary" disabled={starting} onClick={() => startAttendance(o)}>{t('doc.continueAtt')}</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {semester && (
+          <div className="sem-badge">
+            <img src="/assets/acu-crest.png" alt="" />
+            <span>{semester}</span>
           </div>
         )}
-      </div>
-
-      <div className="card gap-top">
-        <h3 className="m0">{t('home.pendingGrades')}</h3>
-        {pending.length === 0 ? <p className="muted">{t('home.nonePending')}</p> : (
+      </header>
+      <Alert>{actionError}</Alert>
+      <section className="stats">
+        <article className="stat-card"><IconCircle name="book" /><div><div className="stat-label">{t('home.sections')}</div><div className="stat-value">{data.length}</div><div className="stat-hint">{t('ui.instructorPortal')}</div></div></article>
+        <article className="stat-card"><IconCircle name="doc" /><div><div className="stat-label">{t('home.pendingGrades')}</div><div className="stat-value">{pendingTotal}</div><div className="stat-hint">{pendingTotal > 0 ? t('col.pending') : t('home.nonePending')}</div></div></article>
+        <article className="stat-card"><IconCircle name="check" /><div><div className="stat-label">{t('home.openSessions')}</div><div className="stat-value">{open.length}</div><div className="stat-hint">{t('att.live')}</div></div></article>
+        <article className="stat-card"><IconCircle name="user" /><div><div className="stat-label">{t('col.students')}</div><div className="stat-value">{students}</div><div className="stat-hint">{t('dash.enrolledTerm')}</div></div></article>
+      </section>
+      <div className="dash">
+        <section className="panel">
+          <div className="panel-head">
+            <h2><Glyph name="book" /> {t('nav.myCourses')}</h2>
+          </div>
           <div className="table-wrap">
             <table className="table table-cards">
-              <thead><tr><th>{t('col.code')}</th><th>{t('col.course')}</th><th>{t('col.pending')}</th><th /></tr></thead>
+              <thead>
+                <tr>
+                  <th>{t('col.course')}</th>
+                  <th>{t('col.students')}</th>
+                  <th>{t('col.schedule')}</th>
+                  <th />
+                </tr>
+              </thead>
               <tbody>
-                {pending.map((o) => (
+                {data.length === 0 && <tr><td colSpan={4} className="muted">{t('reg.none')}</td></tr>}
+                {data.map((o) => (
                   <tr key={o.id}>
-                    <td className="card-title" data-label={t('col.code')}><strong>{o.code}</strong></td>
-                    <td data-label={t('col.course')}>{pick(o.name_ar, o.name_en)}</td>
-                    <td data-label={t('col.pending')}><Tag kind="warn">{o.pending_grades}</Tag></td>
+                    <td data-label={t('col.course')}><span className="course-code">{o.code}</span> — {pick(o.name_ar, o.name_en)} {o.open_session_id ? <Tag kind="ok">{t('att.live')}</Tag> : null}</td>
+                    <td data-label={t('col.students')}>{o.enrolled_count}/{o.capacity}</td>
+                    <td data-label={t('col.schedule')}>{o.meetings.map((m) => `${t('day.' + m.day_of_week)} ${hhmm(m.start_time)}`).join(' · ')}</td>
                     <td data-label="" className="actions">
                       <Link className="b b-ghost" to={`/doctor/offerings/${o.id}`}>{t('doc.gradesStudents')}</Link>
+                      <button type="button" className="b b-primary" disabled={starting} onClick={() => startAttendance(o)}>
+                        {o.open_session_id ? t('doc.continueAtt') : t('att.startLecture')}
+                      </button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
-
-      <div className="card gap-top">
-        <h3 className="m0">{t('home.sections')}</h3>
-        <div className="table-wrap gap-top">
-          <table className="table table-cards">
-            <thead><tr><th>{t('col.code')}</th><th>{t('col.course')}</th><th>{t('col.students')}</th><th>{t('col.pending')}</th><th>{t('col.schedule')}</th><th /></tr></thead>
-            <tbody>
-              {data.length === 0 && <tr className="empty-row"><td colSpan={6} className="muted">{t('reg.none')}</td></tr>}
-              {data.map((o) => (
-                <tr key={o.id}>
-                  <td className="card-title" data-label={t('col.code')}><strong>{o.code}</strong></td>
-                  <td data-label={t('col.course')}>{pick(o.name_ar, o.name_en)}</td>
-                  <td data-label={t('col.students')}>{o.enrolled_count}/{o.capacity}</td>
-                  <td data-label={t('col.pending')}>{Number(o.pending_grades) > 0 ? <Tag kind="warn">{o.pending_grades}</Tag> : 0}</td>
-                  <td className="small" data-label={t('col.schedule')}>{o.meetings.map((m) => `${t('day.' + m.day_of_week)} ${hhmm(m.start_time)}`).join(' | ')}</td>
-                  <td data-label="" className="actions">
-                    <Link className="b b-ghost" to={`/doctor/offerings/${o.id}`}>{t('doc.gradesStudents')}</Link>
-                    <button className="b b-primary" disabled={starting} onClick={() => startAttendance(o)}>
-                      {o.open_session_id ? t('doc.continueAtt') : t('att.startLecture')}
-                    </button>
-                    {o.open_session_id && <Tag kind="ok">{t('att.live')}</Tag>}
-                  </td>
-                </tr>
+        </section>
+        <div className="stack">
+          <section className="panel">
+            <div className="panel-head"><h2><Glyph name="check" /> {t('att.startLecture')}</h2></div>
+            <p className="muted">{t('att.startLectureHint')}</p>
+            {controls}
+          </section>
+          <section className="panel">
+            <div className="panel-head"><h2><Glyph name="mega" /> {t('home.openSessions')}</h2></div>
+            {open.length === 0 && <p className="muted">{t('home.noneOpen')}</p>}
+            {open.map((o) => (
+              <article key={o.id} className="notice">
+                <IconCircle name="check" />
+                <div>
+                  <strong>{o.code}</strong>
+                  <span>{pick(o.name_ar, o.name_en)}</span>
+                </div>
+              </article>
+            ))}
+            {pending.length > 0 && <h3 className="gap-top">{t('home.pendingGrades')}</h3>}
+            {pending.map((o) => (
+              <p key={o.id}><Link to={`/doctor/offerings/${o.id}`}>{o.code}</Link> · {o.pending_grades}</p>
+            ))}
+          </section>
+          {stats.data?.courses?.length > 0 && (
+            <section className="panel">
+              <div className="panel-head"><h2>{t('att.courseStats')}</h2></div>
+              {stats.data.courses.map((course) => (
+                <div key={course.id} className="bar-row">
+                  <span>{course.code}</span>
+                  <div className="bar-track"><span style={{ width: `${course.attendance_pct || 0}%` }} /></div>
+                  <strong>{course.attendance_pct == null ? '—' : `${course.attendance_pct}%`}</strong>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </section>
+          )}
         </div>
-      </div>
-      <div className="card gap-top">
-        <h3 className="m0">{t('nav.schedule')}</h3>
-        <WeeklySchedule items={items} />
+        <section className="panel span-all">
+          <div className="panel-head">
+            <h2><Glyph name="calendar" /> {t('dash.weekly')}</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="table table-cards">
+              <thead>
+                <tr><th>{t('col.course')}</th><th>{t('col.day')}</th><th>{t('col.time')}</th><th>{t('col.room')}</th></tr>
+              </thead>
+              <tbody>
+                {items.length === 0 && <tr><td colSpan={4} className="muted">{t('reg.none')}</td></tr>}
+                {items.map((item, index) => (
+                  <tr key={`${item.code}-${index}`}>
+                    <td data-label={t('col.course')}><span className="course-code">{item.code}</span> — {pick(item.name_ar, item.name_en)}</td>
+                    <td data-label={t('col.day')}>{dayLabel(item.day_of_week)}</td>
+                    <td className="nowrap" data-label={t('col.time')}><bdi dir="ltr">{hhmm(item.start_time)} – {hhmm(item.end_time)}</bdi></td>
+                    <td data-label={t('col.room')}>{item.room || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </>
   );

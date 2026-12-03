@@ -15,7 +15,7 @@ The React Compiler is not enabled on this template because of its impact on dev 
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
 
-## Unidex production build
+## ACU production build
 
 `npm run build` writes a static site to `dist`. Vite inlines `VITE_API_URL` at build time. Set it to the API origin plus `/api` (see `frontend/.env.example`).
 

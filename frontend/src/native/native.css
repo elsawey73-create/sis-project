@@ -1,5 +1,4 @@
-/* Native Android shell. Every rule is scoped to html.native-app, which is set
-   only when Capacitor.isNativePlatform() is true, so the website layout is unchanged. */
+/* ACU native shell. Scoped to html.native-app so the website layout stays unchanged. */
 
 html.native-app {
   --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -719,6 +718,8 @@ html.native-app table.table td {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+html.native-app .chat-dock { bottom: calc(88px + var(--safe-bottom)); }
 
 @keyframes native-pop {
   from { opacity: 0; transform: translateY(8px) scale(0.92); }

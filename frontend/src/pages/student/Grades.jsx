@@ -10,6 +10,10 @@ import { errorText } from '../../utils/format';
 import { isNativeApp } from '../../native/platform';
 import { GradesNative } from '../../native/views';
 
+function mark(score, max) {
+  return `${score == null || score === '' ? '—' : score}/${max ?? '—'}`;
+}
+
 export default function Grades() {
   const { t, pick } = useLanguage();
   const { data, error, loading, reload, offline } = useCachedFetch('/student/grades', 'grades');
@@ -27,7 +31,7 @@ export default function Grades() {
     return (
       <div className="native-stack">
         {offline && <Alert type="info">{t('offline.banner')}</Alert>}
-        <button type="button" className="b b-ghost" onClick={() => downloadFile('/student/export.xlsx', 'unidex-record.xlsx')}>{t('export.record')}</button>
+        <button type="button" className="b b-ghost" onClick={() => downloadFile('/student/export.xlsx', 'acu-record.xlsx')}>{t('export.record')}</button>
         <GradesNative groups={groups} />
         <Evaluations />
       </div>
@@ -47,7 +51,7 @@ export default function Grades() {
     <>
       <div className="row between no-print">
         {offline && <Alert type="info">{t('offline.banner')}</Alert>}
-        <button type="button" className="b b-ghost" onClick={() => downloadFile('/student/export.xlsx', 'unidex-record.xlsx')}>{t('export.record')}</button>
+        <button type="button" className="b b-ghost" onClick={() => downloadFile('/student/export.xlsx', 'acu-record.xlsx')}>{t('export.record')}</button>
       </div>
       {groups.map((g) => (
     <div className="card gap-bottom" key={g.id}>
@@ -57,11 +61,10 @@ export default function Grades() {
         rowClass={(r) => (r.replaced ? 'replaced' : undefined)}
         columns={[
           { key: 'course', label: t('col.course'), render: (r) => <>{r.code} {pick(r.name_ar, r.name_en)} {r.replaced && <Tag kind="muted">{t('grade.replaced')}</Tag>}</> },
-          { key: 'cw', label: t('grade.coursework'), render: (r) => `${r.coursework}/${r.max.coursework}` },
-          { key: 'mid', label: t('grade.midterm'), render: (r) => `${r.midterm}/${r.max.midterm}` },
-          { key: 'prac', label: t('grade.practical'), render: (r) => (r.has_practical ? `${r.practical}/${r.max.practical}` : '—') },
-          { key: 'final', label: t('grade.final'), render: (r) => `${r.final_exam}/${r.max.final_exam}` },
-          { key: 'total', label: t('grade.total'), render: (r) => <strong>{r.total}</strong> },
+          { key: 'cw', label: t('grade.coursework'), render: (r) => mark(r.coursework, r.max.coursework) },
+          { key: 'prac', label: t('grade.practical'), render: (r) => (r.has_practical ? mark(r.practical, r.max.practical) : '—') },
+          { key: 'final', label: t('grade.final'), render: (r) => mark(r.final_exam, r.max.final_exam) },
+          { key: 'total', label: t('grade.total'), render: (r) => <strong>{r.total ?? '—'}</strong> },
           { key: 'letter', label: t('grade.letter'), render: (r) => <span className={`tag ${r.points > 0 ? 'tag-ok' : 'tag-err'}`}>{r.letter}</span> },
         ]}
         rows={g.rows}

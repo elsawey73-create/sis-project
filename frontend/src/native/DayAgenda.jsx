@@ -30,7 +30,7 @@ export default function DayAgenda({ items }) {
               <div>
                 <strong>{item.code}</strong>
                 <div>{pick(item.name_ar, item.name_en)}</div>
-                <div className="muted small">{item.room} · {t(`type.${item.type}`)}</div>
+                <div className="muted small">{item.room}{item.building ? ` · ${item.building}` : ''} · {t(`type.${item.type}`)}</div>
               </div>
             </article>
           ))}

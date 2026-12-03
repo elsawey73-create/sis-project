@@ -33,6 +33,7 @@ export function ScreenLoading() {
   return (
     <div className="center">
       <div className="card splash-card" role="status" aria-live="polite">
+        <img src="/assets/acu-crest.png" alt="" width="72" height="96" />
         <span className="spinner spinner-lg" aria-hidden="true" />
         <p className="muted m0">{t('common.loading')}</p>
         <div className="skeleton" aria-hidden="true">

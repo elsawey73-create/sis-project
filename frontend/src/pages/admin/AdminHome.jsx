@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import useFetch from '../../hooks/useFetch';
-import { LoadError, Loading, Stat } from '../../components/ui';
+import { LoadError, Loading } from '../../components/ui';
 import { isNativeApp } from '../../native/platform';
 import { AdminHomeNative } from '../../native/views';
 import { downloadFile } from '../../utils/download';
 import { useFeedback } from '../../context/FeedbackContext';
+import Glyph, { IconCircle } from '../../components/shell/Icons';
+import { givenName } from '../../utils/format';
 
 export default function AdminHome() {
+  const { user } = useAuth();
   const { t, pick } = useLanguage();
   const { data, error, loading, reload } = useFetch('/admin/stats');
   const activity = useFetch('/admin/activity');
@@ -26,37 +30,79 @@ export default function AdminHome() {
     absence_limit_pct: settings.data?.absence_limit_pct ?? '',
   };
   const marks = Number(data.attendance_marks) || 0;
-  const rate = data.enrollments && data.closed_sessions
-    ? Math.round((marks / (Number(data.enrollments) * Number(data.closed_sessions))) * 1000) / 10
-    : null;
+  const possible = Number(data.attendance_possible) || 0;
+  const rate = possible
+    ? Math.round((marks / possible) * 1000) / 10
+    : data.enrollments && data.closed_sessions
+      ? Math.round((marks / (Number(data.enrollments) * Number(data.closed_sessions))) * 1000) / 10
+      : null;
+  const name = pick(user?.full_name_ar, user?.full_name_en);
+  const first = givenName(name);
+  const semester = data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '';
+  const pct = rate == null ? 0 : Math.max(0, Math.min(100, rate));
+
   return (
     <>
       {isNativeApp() && <AdminHomeNative data={data} />}
       {!isNativeApp() && (
-    <>
-      <div className="card">
-        <h2 className="m0">{t('nav.dashboard')}</h2>
-        <p className="muted">{t('admin.currentSemester')}: {data.semester ? pick(data.semester.name_ar, data.semester.name_en) : '—'}</p>
-      </div>
-      <div className="grid-3 gap-top">
-        <Stat label={t('role.student')} value={data.students} />
-        <Stat label={t('role.instructor')} value={data.instructors} />
-        <Stat label={t('stat.courses')} value={data.courses} />
-        <Stat
-          label={t('stat.activeOfferings')}
-          value={data.offerings}
-          hint={data.semester ? pick(data.semester.name_ar, data.semester.name_en) : t('admin.currentSemester')}
-        />
-        <Stat label={t('stat.enrollments')} value={data.enrollments} hint={t('admin.currentSemester')} />
-        <Stat label={t('admin.attendanceRate')} value={rate == null ? '—' : `${rate}%`} />
-        <Stat label={t('admin.averageGrade')} value={data.average_grade ?? '—'} />
-        <Stat label={t('admin.openSessions')} value={data.open_sessions ?? 0} />
-      </div>
-      </>
+        <>
+          <header className="hero">
+            <div>
+              <h1>{t('home.hello').replace('{name}', first)}</h1>
+              <p className="hero-meta">{t('ui.adminPortal')}{semester ? ` · ${semester}` : ''}</p>
+            </div>
+            {semester && <div className="sem-badge"><img src="/assets/acu-crest.png" alt="" /><span>{semester}</span></div>}
+          </header>
+          <section className="stats">
+            <article className="stat-card"><IconCircle name="user" /><div><div className="stat-label">{t('role.student')}</div><div className="stat-value">{data.students}</div></div></article>
+            <article className="stat-card"><IconCircle name="book" /><div><div className="stat-label">{t('role.instructor')}</div><div className="stat-value">{data.instructors}</div></div></article>
+            <article className="stat-card"><IconCircle name="cap" /><div><div className="stat-label">{t('role.advisor')}</div><div className="stat-value">{data.advisors ?? 0}</div></div></article>
+            <article className="stat-card"><IconCircle name="doc" /><div><div className="stat-label">{t('stat.courses')}</div><div className="stat-value">{data.courses}</div><div className="stat-hint">{t('portal.rooms')}: {data.rooms ?? 0}</div></div></article>
+          </section>
+          <div className="dash">
+            <section className="panel">
+              <div className="panel-head">
+                <h2><Glyph name="calendar" /> {t('portal.recent')}</h2>
+                <Link className="gold-link" to="/admin/offerings">{t('ui.viewAll')}</Link>
+              </div>
+              <div className="table-wrap">
+                <table className="table table-cards">
+                  <thead><tr><th>{t('col.course')}</th><th>{t('role.instructor')}</th><th>{t('col.schedule')}</th><th>{t('portal.rooms')}</th></tr></thead>
+                  <tbody>
+                    {(data.recent_classes || []).map((row) => (
+                      <tr key={row.id}>
+                        <td data-label={t('col.course')}><span className="course-code">{row.code}</span> {pick(row.name_ar, row.name_en)}</td>
+                        <td data-label={t('role.instructor')}>{pick(row.full_name_ar, row.full_name_en) || '—'}</td>
+                        <td data-label={t('col.schedule')}>{row.day_of_week || '—'} {row.start_time ? String(row.start_time).slice(0, 5) : ''}</td>
+                        <td data-label={t('portal.rooms')}>{row.room || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-head"><h2><Glyph name="info" /> {t('ui.system')}</h2></div>
+              <p className="m0">{t('ui.overall')}</p>
+              <div className="progress-line">
+                <div className="bar"><span style={{ width: `${pct}%` }} /></div>
+                <strong>{rate == null ? '—' : `${rate}%`}</strong>
+              </div>
+              <p className="muted">{t('admin.openSessions')}: {data.open_sessions ?? 0}</p>
+              <p className="muted">{t('admin.averageGrade')}: {data.average_grade ?? '—'}</p>
+              <p className="muted">{t('stat.enrollments')}: {data.enrollments}</p>
+              <div className="stack gap-top">
+                <Link className="gold-link" to="/admin/users">{t('nav.users')}</Link>
+                <Link className="gold-link" to="/admin/catalog">{t('nav.manageCatalog')}</Link>
+                <Link className="gold-link" to="/admin/rooms">{t('portal.rooms')}</Link>
+              </div>
+            </section>
+          </div>
+        </>
       )}
-      <div className="card gap-top">
-        <h3 className="m0">{t('admin.settings')}</h3>
-        <form className="row" onSubmit={async (e) => {
+      <section className="panel gap-top">
+        <h2>{t('admin.settings')}</h2>
+        <form className="form-grid" onSubmit={async (e) => {
           e.preventDefault();
           try {
             await api.put('/admin/settings', values);
@@ -71,13 +117,13 @@ export default function AdminHome() {
           <label className="field"><span>{t('admin.absenceLimit')}</span><input value={values.absence_limit_pct} onChange={(e) => setForm({ ...values, absence_limit_pct: e.target.value })} /></label>
           <label className="field"><span>{t('admin.indoor')}</span><input type="checkbox" checked={Number(values.attendance_indoor_default) === 1} onChange={(e) => setForm({ ...values, attendance_indoor_default: e.target.checked ? 1 : 0 })} /></label>
           <label className="field"><span>{t('admin.bleRssi')}</span><input value={values.attendance_ble_rssi_min} onChange={(e) => setForm({ ...values, attendance_ble_rssi_min: e.target.value })} /></label>
-          <button className="b b-primary" type="submit">{t('common.save')}</button>
+          <div className="span-2"><button className="b b-primary" type="submit">{t('common.save')}</button></div>
         </form>
         <p className="muted small">{t('admin.backupHint')}</p>
-        <button type="button" className="b b-ghost" onClick={() => downloadFile('/admin/backup', 'unidex-backup.json')}>{t('admin.backup')}</button>
-      </div>
-      <div className="card gap-top">
-        <h3 className="m0">{t('admin.activity')}</h3>
+        <button type="button" className="b b-ghost" onClick={() => downloadFile('/admin/backup', 'acu-backup.json')}>{t('admin.backup')}</button>
+      </section>
+      <section className="panel gap-top">
+        <h2>{t('admin.activity')}</h2>
         <div className="table-wrap">
           <table className="table table-cards">
             <tbody>
@@ -91,16 +137,7 @@ export default function AdminHome() {
             </tbody>
           </table>
         </div>
-      </div>
-      <div className="card gap-top">
-        <h3 className="m0">{t('home.quickLinks')}</h3>
-        <div className="toolbar">
-          <Link className="b b-primary" to="/admin/users">{t('nav.users')}</Link>
-          <Link className="b b-ghost" to="/admin/catalog">{t('nav.manageCatalog')}</Link>
-          <Link className="b b-ghost" to="/admin/offerings">{t('nav.offerings')}</Link>
-          <Link className="b b-ghost" to="/catalog">{t('nav.catalog')}</Link>
-        </div>
-      </div>
+      </section>
     </>
   );
 }

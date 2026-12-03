@@ -19,6 +19,7 @@ export default function Registration() {
   const offers = useFetch(`/offerings?${params}`);
   const mine = useFetch('/enrollments/me');
   const depts = useFetch('/departments');
+  const status = useFetch('/features/registration/status');
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const { toast } = useFeedback();
@@ -92,6 +93,10 @@ export default function Registration() {
           )}
         </div>
         <Alert type={msg?.type}>{msg?.text}</Alert>
+        {status.data?.hold?.blocksRegistration && <Alert>{t('feat.holdBanner')} {status.data.hold.reason || ''}</Alert>}
+        {status.data && (
+          <p className="muted small">{t('feat.load')} {status.data.credits} · {t('feat.minCredits')} {status.data.minCredits ?? '—'} · {t('feat.cap')} {status.data.maxCredits}</p>
+        )}
       </div>
 
       <div className="card gap-top">
@@ -111,6 +116,7 @@ export default function Registration() {
                       <td data-label={t('col.credits')}>{c.credit_hours}</td>
                       <td className="small" data-label={t('col.schedule')}>{meetingsText(c)}</td>
                       <td data-label="">
+                        {c.approval === 'pending' && <Tag kind="warn">{t('portal.pending')}</Tag>}
                         {c.status === 'enrolled'
                           ? <button className="btn-small" disabled={busy || !open} onClick={() => act(() => api.delete(`/enrollments/${c.enrollment_id}`), 'reg.dropped')}>{t('reg.drop')}</button>
                           : <Tag kind={c.status === 'failed' ? 'err' : 'info'}>{t(c.status === 'failed' ? 'reg.failed' : 'reg.completed')}</Tag>}
