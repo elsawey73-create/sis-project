@@ -23,7 +23,7 @@ Roles: student, instructor (the UI calls this role "doctor"), admin, and academi
 
 Predictions are computed when requested. The rules live in `backend/src/services/predictor` and return an expected letter, a confidence, a pass/fail risk, and a graduation estimate from 174 required hours. A later model can replace `ruleBased.js` without changing the routes.
 
-The chatbot is `POST /api/chat` for the signed-in student only. It reads that student's schedule, grades, attendance, and predictions. Set `LLM_API_KEY` (and optionally `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`) to call an OpenAI-compatible API. With no key, a local rule answerer is used. `CHAT_DAILY_LIMIT` defaults to 30 messages per student per day.
+The chatbot is `POST /api/chat` for the signed-in student only. It reads that student's schedule, grades, attendance, and predictions. Set `LLM_PROVIDER=google`, `LLM_MODEL=gemini-2.5-flash`, `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`, and `LLM_API_KEY` to call Google Gemini through its OpenAI-compatible endpoint. Do not commit the key. With no key, a local rule answerer is used. There is no daily message limit.
 
 Local check, from `backend/`:
 
@@ -61,7 +61,7 @@ Local accounts after a fresh seed:
 
 Student checks: home dashboard, study plan, GPA tracker, exam schedule, assignments, and the chat button (next lecture, remaining hours, attendance percentage, what to register). Advisor `A1001` sees assigned students, recommendations, and pending registrations. Doctor `D1001` opens CS101 for the attendance gauge and at-risk list. Admin opens Rooms and assigns a student to an advisor.
 
-No new environment variables. The assistant still uses `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_PROVIDER`, and `CHAT_DAILY_LIMIT`. With a key, the model chooses tools. Without a key, the same tools run from the local rules and the chat renders cards, gauges, and confirmation buttons. Each reply is marked `engine: "llm"` or `engine: "rules"`. From `backend/`, `npm run llm:check` calls the configured model once and prints the provider error if the call fails. Registration and reminders wait for an explicit confirm. Instructors and advisors have their own tools, limited to their courses or assigned students.
+The assistant uses `LLM_PROVIDER=google`, `LLM_API_KEY`, `LLM_MODEL=gemini-2.5-flash`, and `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`. With a key, the model chooses tools. Without a key, when Gemini rejects the key (401 or 403), or when the endpoint stays unreachable, the same tools run from the local rules and the badge shows Basic. A transient Gemini error (429, 5xx, or a timeout) still answers from those rules, keeps `engine: "llm"`, and sets `degraded: true`. Each reply is marked `engine: "llm"` or `engine: "rules"`. From `backend/`, `npm run llm:check` calls the configured model once, prints those Gemini settings, and prints the provider error if the call fails. It does not print the key. Registration and reminders wait for an explicit confirm. Instructors and advisors have their own tools, limited to their courses or assigned students. There is no daily message cap.
 
 ## How it is put together
 

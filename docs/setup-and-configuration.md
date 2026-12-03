@@ -72,6 +72,10 @@ Frontend (`frontend/package.json`):
 | `RESEND_API_KEY` | `services/mail.js`, `server.js` | Resend API key. Empty logs a warning and skips sending. The process still starts |
 | `RESEND_FROM` | `services/mail.js` | From address. Empty uses `Unidex <onboarding@resend.dev>`, which can deliver only to the Resend account owner's email |
 | `PASSWORD_RESET_RETURN_LINK` | `controllers/authController.js` | Local only. `true` adds `reset_link` to the JSON when `NODE_ENV` is not `production`. Unset means off. Production ignores it |
+| `LLM_PROVIDER` | `services/chat/llm.js` | `google` selects the Gemini OpenAI-compatible endpoint. Any other value stays on the OpenAI-compatible client. Empty is treated as `openai` |
+| `LLM_API_KEY` | `services/chat/llm.js` | Bearer token for chat completions. Empty keeps the assistant on local rules. Do not commit a real key |
+| `LLM_MODEL` | `services/chat/llm.js` | Model id. With `LLM_PROVIDER=google` and this unset, the client uses `gemini-2.5-flash` |
+| `LLM_BASE_URL` | `services/chat/llm.js` | OpenAI-compatible origin without `/chat/completions`. With `LLM_PROVIDER=google` and this unset, the client uses `https://generativelanguage.googleapis.com/v1beta/openai` |
 
 `dotenv` is loaded in `server.js`, `config/env.js`, and `seed.js`. `config/db.js` and `scripts/migrate.js` load it by requiring `config/env.js`. A local `backend/.env` supplies `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `JWT_SECRET`, and `PORT`. Copy names from `backend/.env.example`. Treat `backend/.env` as a development secret. Do not commit it. The root `.gitignore` already ignores `.env`.
 
