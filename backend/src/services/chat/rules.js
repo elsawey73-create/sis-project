@@ -265,8 +265,8 @@ function answerFromContext(message, context, now = new Date()) {
   }
   if (intent === 'help') {
     return pack(arabic
-      ? 'أقدر أجاوب عن جدولك النهاردة أو بكره، موادك، درجاتك، معدلك، غيابك، توقعاتك، وساعات التخرج.'
-      : 'I can answer about today or tomorrow\'s schedule, your courses, grades, GPA, absences, predictions, and graduation hours.');
+      ? 'أقدر أجاوب عن جدولك النهاردة أو بكره، موادك، درجاتك، معدلك، غيابك، توقعاتك، وساعات التخرج. الدرجات: أعمال السنة من 60 والنهائي من 40، بدون ميدتيرم. المادة العملية: أعمال السنة 50 والعملي 10 والنهائي 40.'
+      : 'I can answer about today or tomorrow\'s schedule, your courses, grades, GPA, absences, predictions, and graduation hours. Grades are classwork out of 60 and a final out of 40, with no midterm. A practical course is classwork 50, practical 10, and final 40.');
   }
   if (intent === 'schedule_today' || intent === 'schedule_tomorrow' || intent === 'schedule_day' || intent === 'schedule') {
     const day = intent === 'schedule_today'

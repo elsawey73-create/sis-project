@@ -12,7 +12,7 @@ import { isNativeApp } from '../../native/platform';
 import { errorText, gradeTotal } from '../../utils/format';
 import { downloadFile } from '../../utils/download';
 
-const KEYS = ['coursework', 'midterm', 'practical', 'final_exam'];
+const KEYS = ['coursework', 'practical', 'final_exam'];
 
 function CourseTools({ offeringId, onMessage }) {
   const { t } = useLanguage();
@@ -328,7 +328,7 @@ export default function OfferingRoster() {
             <thead>
               <tr>
                 <th>ID</th><th>{t('col.student')}</th><th>{t('att.attended')} ({total_sessions})</th>
-                <th>{t('grade.coursework')} /{max.coursework}</th><th>{t('grade.midterm')} /{max.midterm}</th>
+                <th>{t('grade.coursework')} /{max.coursework}</th>
                 {hasPrac && <th>{t('grade.practical')} /{max.practical}</th>}
                 <th>{t('grade.final')} /{max.final_exam}</th><th>{t('grade.total')}</th><th>{t('grade.letter')}</th><th />
               </tr>

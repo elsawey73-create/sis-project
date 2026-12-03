@@ -8,6 +8,25 @@ import AssistantBlocks, { MarkdownText } from './AssistantBlocks';
 
 const LIMIT = 500;
 
+function chatKey(userId) {
+  return `acu-chat:${userId}`;
+}
+
+function clearedKey(userId) {
+  return `acu-chat-cleared:${userId}`;
+}
+
+function readStored(userId) {
+  try {
+    const raw = localStorage.getItem(chatKey(userId));
+    if (raw == null) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 function pageContext(pathname) {
   const offering = pathname.match(/\/doctor\/offerings\/(\d+)/);
   const student = pathname.match(/\/advisor\/students\/(\d+)/);
@@ -18,28 +37,77 @@ function pageContext(pathname) {
   };
 }
 
+function SparkIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+      <path fill="currentColor" d="M12 2.2 13.7 8l5.8 1.7L13.7 11.4 12 17.2 10.3 11.4 4.5 9.7 10.3 8 12 2.2Z" />
+      <path fill="currentColor" d="M18.2 13.4 19 16l2.6.8L19 17.6l-.8 2.6-.8-2.6-2.6-.8 2.6-.8.8-2.6Z" />
+    </svg>
+  );
+}
+
+function BulbIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.2 11.1c.5.4.8 1 .9 1.6h4.6c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3Z" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M5 7h14M9.5 7V5.2h5V7M8.2 7l.7 12h6.2l.7-12" />
+    </svg>
+  );
+}
+
 export default function ChatWidget() {
   const { user } = useAuth();
   const { t, lang } = useLanguage();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
+  const [readyFor, setReadyFor] = useState(null);
   const [remaining, setRemaining] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
   const [error, setError] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [insights, setInsights] = useState([]);
   const [votes, setVotes] = useState({});
   const logRef = useRef(null);
   const page = pageContext(location.pathname);
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    const stored = readStored(userId);
+    setMessages(stored || []);
+    setShowSuggestions(false);
+    setReadyFor(userId);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || readyFor !== userId) return;
+    try {
+      if (!messages.length) localStorage.removeItem(chatKey(userId));
+      else {
+        localStorage.setItem(chatKey(userId), JSON.stringify(messages));
+        localStorage.removeItem(clearedKey(userId));
+      }
+    } catch {
+      /* A full disk should not block the conversation on screen. */
+    }
+  }, [messages, readyFor, userId]);
 
   useEffect(() => {
     const node = logRef.current;
     if (!node) return;
     node.scrollTop = node.scrollHeight;
-  }, [messages, typing, open, insights]);
+  }, [messages, typing, open, insights, showSuggestions]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -60,19 +128,44 @@ export default function ChatWidget() {
   }, [open]);
 
   useEffect(() => {
-    if (!open || !user) return undefined;
+    if (!open || !userId) return undefined;
     let alive = true;
     api.get('/chat/history').then((response) => {
       if (!alive) return;
-      setMessages(response.data.messages || []);
       setRemaining(response.data.remaining);
       setSuggestions(response.data.suggestions || []);
       setInsights(response.data.insights || []);
+      setMessages((current) => {
+        if (current.length) return current;
+        try {
+          if (localStorage.getItem(clearedKey(userId)) === '1') return current;
+          const stored = readStored(userId);
+          if (stored) return stored;
+        } catch {
+          return response.data.messages || [];
+        }
+        return response.data.messages || [];
+      });
     }).catch((err) => { if (alive) setError(errorText(err, t)); });
     return () => { alive = false; };
-  }, [open, t, user, location.pathname]);
+  }, [open, t, userId, location.pathname]);
 
   if (!user || !['student', 'instructor', 'advisor', 'admin'].includes(user.role)) return null;
+
+  function clearChat() {
+    try {
+      localStorage.removeItem(chatKey(userId));
+      localStorage.setItem(clearedKey(userId), '1');
+    } catch {
+      /* The on-screen thread is still cleared. */
+    }
+    setMessages([]);
+    setInsights([]);
+    setError('');
+    setText('');
+    setVotes({});
+    setShowSuggestions(false);
+  }
 
   async function send(message, confirm) {
     const value = String(message || '').trim().slice(0, LIMIT);
@@ -164,7 +257,12 @@ export default function ChatWidget() {
               <strong>{t('nav.chat')}</strong>
               <small>ACU{remaining != null ? ` · ${t('chat.remaining')}: ${remaining}` : ''}</small>
             </div>
-            <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={t('native.close')}>×</button>
+            <div className="chat-head-actions">
+              <button type="button" className="chat-clear" onClick={clearChat} aria-label={t('chat.clear')} title={t('chat.clear')}>
+                <TrashIcon />
+              </button>
+              <button type="button" className="chat-x" onClick={() => setOpen(false)} aria-label={t('native.close')}>×</button>
+            </div>
           </header>
           <div className="chat-log" ref={logRef}>
             {insights.length > 0 && (
@@ -196,11 +294,22 @@ export default function ChatWidget() {
           </div>
           <div className="chat-composer">
             {error && <p className="error">{error}</p>}
-            <div className="chat-chips">
-              {chips.map((item) => (
-                <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
-              ))}
-            </div>
+            <button
+              type="button"
+              className="chat-suggest-toggle"
+              aria-expanded={showSuggestions}
+              onClick={() => setShowSuggestions((value) => !value)}
+            >
+              <BulbIcon />
+              {t('chat.suggestions')}
+            </button>
+            {showSuggestions && (
+              <div className="chat-chips">
+                {chips.map((item) => (
+                  <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => send(item)}>{item}</button>
+                ))}
+              </div>
+            )}
             <form className="row" onSubmit={(event) => { event.preventDefault(); send(text); }}>
               <input maxLength={LIMIT} value={text} onChange={(event) => setText(event.target.value.slice(0, LIMIT))} placeholder={t('chat.placeholder')} aria-label={t('nav.chat')} />
               <button type="button" className="b b-ghost" onClick={listen} aria-label={t('asst.voice')}>{t('asst.voice')}</button>
@@ -213,9 +322,8 @@ export default function ChatWidget() {
           </div>
         </section>
       )}
-      <button type="button" className="chat-launcher" onClick={() => setOpen((value) => !value)}>
-        <img src="/assets/acu-crest.png" alt="" />
-        {t('nav.chat')}
+      <button type="button" className="chat-launcher" onClick={() => setOpen((value) => !value)} aria-label={t('nav.chat')}>
+        <SparkIcon />
       </button>
     </div>
   );

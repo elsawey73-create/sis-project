@@ -215,7 +215,9 @@ function WebShell() {
         </div>
       </header>
       <main className="acu-main">
-        <Outlet />
+        <div key={location.pathname} className="page-stage">
+          <Outlet />
+        </div>
       </main>
       <footer className="acu-foot">© {year} {t('app.legal')}. {t('footer.rights')}</footer>
       <nav className="acu-tabs" aria-label={t('nav.menu')}>

@@ -52,14 +52,14 @@ A total below 0 still returns F. The save path rejects negatives before that.
 
 | Component | `has_practical` true | `has_practical` false |
 |---|---|---|
-| coursework | 20 | 30 |
-| midterm | 20 | 20 |
+| coursework | 50 | 60 |
+| midterm | 0 (stored, not scored) | 0 (stored, not scored) |
 | practical | 10 | 0 |
-| final_exam | 50 | 50 |
+| final_exam | 40 | 40 |
 
-On save, a non-practical course forces `practical` to null. A value above the maximum, below 0, or not a finite number → `400 INVALID_GRADE` with `{ field, max }`. Empty, null, or `''` stores null for that component.
+On save, a non-practical course forces `practical` to null. A midterm value is stored as null and is not required. A value above the maximum, below 0, or not a finite number → `400 INVALID_GRADE` with `{ field, max }`. Empty, null, or `''` stores null for that component.
 
-`computeTotal` returns null if any required component is null or undefined. Required keys are all four when the course has a practical, otherwise coursework, midterm, and final. The sum is rounded to two decimal places (`Math.round(n * 100) / 100`).
+`computeTotal` returns null if any required component is null or undefined. Required keys are the components whose maximum is above zero: coursework, practical, and final when the course has a practical, otherwise coursework and final. The sum is rounded to two decimal places (`Math.round(n * 100) / 100`).
 
 The roster UI uses the same required-key rule in `gradeTotal` so the total column updates before save. The letter column shows the stored letter, which stays empty until publish.
 
