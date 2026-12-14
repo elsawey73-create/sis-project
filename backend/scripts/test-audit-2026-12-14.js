@@ -11,6 +11,7 @@ delete process.env.RESEND_API_KEY;
 delete process.env.PASSWORD_RESET_RETURN_LINK;
 
 const { resetPageLink } = require('../src/controllers/authController');
+const { validateHeaderValue } = require('http');
 const { decodeUpload, contentDisposition } = require('../src/utils/uploads');
 const { clearRateLimits } = require('../src/utils/rateLimit');
 const { HttpError } = require('../src/utils/errors');
@@ -111,11 +112,47 @@ test('a download name keeps the sanitised original and drops header and path cha
   }, { maxBytes: 100000 });
   assert.equal(uploaded.file_name, 'my notes.pdf');
   assert.match(uploaded.stored_name, /^[a-f0-9]{32}\.pdf$/);
-  const header = contentDisposition(uploaded.file_name);
-  assert.equal(header, 'attachment; filename="my notes.pdf"');
+  const header = contentDisposition(uploaded.file_name, uploaded.file_mime);
+  assert.equal(header, 'attachment; filename="my notes.pdf"; filename*=UTF-8\'\'my%20notes.pdf');
   assert.equal(header.includes('\r'), false);
   assert.equal(header.includes('\n'), false);
   assert.equal(header.includes('X-Evil'), false);
+  assert.equal(/^[\u0020-\u007e]+$/.test(header), true);
+  validateHeaderValue('Content-Disposition', header);
+});
+
+test('an Arabic download name stays in filename* and the header stays ASCII', () => {
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(8, 3)]);
+  const uploaded = decodeUpload({
+    file_base64: pdf.toString('base64'),
+    file_name: 'folder/تقرير المحاضرة.pdf\r\nX-Evil: 1',
+    file_mime: 'application/pdf',
+  }, { maxBytes: 100000 });
+  assert.equal(uploaded.file_name, 'تقرير المحاضرة.pdf');
+  const header = contentDisposition(uploaded.file_name, uploaded.file_mime);
+  assert.equal(
+    header,
+    'attachment; filename="download.pdf"; filename*=UTF-8\'\'%D8%AA%D9%82%D8%B1%D9%8A%D8%B1%20%D8%A7%D9%84%D9%85%D8%AD%D8%A7%D8%B6%D8%B1%D8%A9.pdf'
+  );
+  assert.equal(header.includes('\r'), false);
+  assert.equal(header.includes('X-Evil'), false);
+  assert.equal(/^[\u0020-\u007e]+$/.test(header), true);
+  validateHeaderValue('Content-Disposition', header);
+});
+
+test('a download extension follows the verified content type', () => {
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(8, 4)]);
+  const uploaded = decodeUpload({
+    file_base64: pdf.toString('base64'),
+    file_name: 'page.html',
+    file_mime: 'application/pdf',
+  }, { maxBytes: 100000 });
+  assert.equal(uploaded.file_mime, 'application/pdf');
+  assert.equal(uploaded.file_name, 'page.pdf');
+  assert.match(uploaded.stored_name, /^[a-f0-9]{32}\.pdf$/);
+  const header = contentDisposition('page.html', 'application/pdf');
+  assert.equal(header, 'attachment; filename="page.pdf"; filename*=UTF-8\'\'page.pdf');
+  validateHeaderValue('Content-Disposition', header);
 });
 
 test('gitignore covers env files, keys, and database dumps, and keeps migrations', () => {

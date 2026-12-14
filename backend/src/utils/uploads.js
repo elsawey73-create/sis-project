@@ -49,9 +49,27 @@ function displayFileName(name, mime) {
   let base = String(name || 'upload').split(/[\r\n]/)[0].split(/[/\\]/).pop();
   base = base.replace(/[\u0000-\u001f\u007f"\\;]/g, '').replace(/^\.+/, '').trim();
   if (!base || base === '.' || base === '..') base = 'upload';
-  base = base.slice(0, 180);
-  if (ext && !base.toLowerCase().endsWith(ext) && !/\.[a-z0-9]{1,8}$/i.test(base)) base += ext;
+  if (ext) {
+    base = base.replace(/\.[A-Za-z0-9]{1,8}$/, '');
+    if (!base) base = 'upload';
+    return base.slice(0, 200 - ext.length) + ext;
+  }
   return base.slice(0, 200);
+}
+
+function asciiFallback(name) {
+  const match = String(name).match(/(\.[A-Za-z0-9]{1,8})$/);
+  const ext = match ? match[1].toLowerCase() : '';
+  const stem = String(name).slice(0, name.length - (match ? match[1].length : 0))
+    .replace(/[^\u0020-\u007e]/g, '')
+    .replace(/["\\]/g, '')
+    .trim();
+  const safeStem = (stem || 'download').slice(0, 180 - ext.length);
+  return `${safeStem}${ext}`;
+}
+
+function rfc5987(name) {
+  return encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 function sniffMime(buf) {
@@ -104,8 +122,9 @@ function decodeUpload(body, { maxBytes, required = false } = {}) {
   };
 }
 
-function contentDisposition(name) {
-  return `attachment; filename="${safeFileName(name)}"`;
+function contentDisposition(name, mime) {
+  const display = displayFileName(name, mime || '');
+  return `attachment; filename="${asciiFallback(display)}"; filename*=UTF-8''${rfc5987(display)}`;
 }
 
 module.exports = { ALLOWED_MIME, decodeUpload, safeFileName, contentDisposition, sniffMime };

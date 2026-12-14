@@ -130,7 +130,7 @@ router.get('/materials/:id/file', authenticate, async (req, res) => {
   if (req.user.role === 'student') await enrolled(req.user.id, row.offering_id);
   else if (req.user.role === 'instructor') await ownOffering(req.user, row.offering_id);
   else if (req.user.role !== 'admin') throw new HttpError(403, 'FORBIDDEN');
-  res.set('Content-Disposition', contentDisposition(row.file_name));
+  res.set('Content-Disposition', contentDisposition(row.file_name, row.file_mime));
   res.type(row.file_mime || 'application/octet-stream');
   res.send(row.file_blob);
 });
