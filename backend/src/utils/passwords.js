@@ -32,4 +32,14 @@ async function passwordMatches(hash, password) {
   return Boolean(hash) && ok;
 }
 
-module.exports = { bcryptRounds, hashPassword, passwordMatches };
+function hashCost(hash) {
+  const match = /^\$2[aby]\$(\d{2})\$/.exec(String(hash || ''));
+  return match ? Number(match[1]) : null;
+}
+
+function shouldRehash(hash) {
+  const cost = hashCost(hash);
+  return cost != null && cost < bcryptRounds();
+}
+
+module.exports = { bcryptRounds, hashPassword, passwordMatches, shouldRehash };

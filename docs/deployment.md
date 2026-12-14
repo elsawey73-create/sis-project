@@ -132,4 +132,4 @@ After the API is up, `GET /api/health` returns `{ "status": "ok", "app": "Unidex
 
 ## Current status
 
-**Partial.** Production startup refuses a missing database setting, a short `JWT_SECRET`, an empty `CORS_ORIGINS`, and `npm run seed`. The frontend production build requires `VITE_API_URL`. Still absent: HTTPS, a process manager, request rate limits, and security headers. Development CORS stays open until `CORS_ORIGINS` is set. The user token remains in `localStorage`. See [Gaps and technical debt](gaps-and-technical-debt.md).
+**Partial.** Production startup refuses a missing database setting, a short `JWT_SECRET`, an empty `CORS_ORIGINS`, and `npm run seed`. The frontend production build requires `VITE_API_URL`. The API and `npm start` on the frontend send security headers. Railway already redirects HTTP to HTTPS. Still absent from this repo: a process manager, and the live website keeps using `npx serve` until that start command is changed. Development CORS stays open until `CORS_ORIGINS` is set. The user token remains in `localStorage`. See [Gaps and technical debt](gaps-and-technical-debt.md).

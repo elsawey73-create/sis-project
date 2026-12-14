@@ -68,9 +68,9 @@ function statements(sql) {
     if (!restored[0] || restored[0].note !== 'backup-drill') {
       throw new Error('restored row did not match');
     }
-    await admin.query(`DROP DATABASE IF EXISTS \`${drill}\``);
     console.log(`backup drill restored 1 row in ${drill} on local MySQL, then removed the drill database`);
   } finally {
+    try { await admin.query(`DROP DATABASE IF EXISTS \`${drill}\``); } catch { /* already gone */ }
     await admin.end();
   }
 })().catch((err) => {

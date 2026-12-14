@@ -7,6 +7,7 @@ const { attachMeetings, validateMeetings, saveMeetings } = require('../utils/mee
 const { occupying } = require('../domain/enrollment');
 const { visibleCodesForUser, codeLimit } = require('../domain/visibility');
 const { likeContains } = require('../utils/like');
+const { resultsAreHidden } = require('../services/features/regulationStore');
 
 const admin = [authenticate, authorize('admin')];
 
@@ -57,11 +58,13 @@ router.get('/', authenticate, async (req, res) => {
       `SELECT p.course_id, pc.id AS pid, pc.code FROM course_prerequisites p JOIN courses pc ON pc.id = p.prerequisite_id`);
     const statusByOffering = new Map(mine.map((m) => [m.offering_id, m.status]));
     const passed = new Set(passedRows.map((p) => p.course_id));
+    const hidden = await resultsAreHidden(db, req.user.id);
     rows.forEach((r) => {
-      r.enrollment_status = statusByOffering.get(r.id) || null;
+      const status = statusByOffering.get(r.id) || null;
+      r.enrollment_status = hidden && (status === 'completed' || status === 'failed') ? null : status;
       r.enrolled = r.enrollment_status === 'enrolled';
-      r.passed = passed.has(r.course_id);
-      r.prereq_missing = pre.filter((p) => p.course_id === r.course_id && !passed.has(p.pid)).map((p) => p.code);
+      r.passed = hidden ? false : passed.has(r.course_id);
+      r.prereq_missing = hidden ? [] : pre.filter((p) => p.course_id === r.course_id && !passed.has(p.pid)).map((p) => p.code);
     });
   }
   res.json(rows);

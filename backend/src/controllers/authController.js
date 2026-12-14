@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { withTx } = require('../utils/tx');
 const { limitAuthAttempt } = require('../utils/rateLimit');
-const { hashPassword, passwordMatches } = require('../utils/passwords');
+const { hashPassword, passwordMatches, shouldRehash } = require('../utils/passwords');
 const { sendPasswordResetEmail } = require('../services/mail');
 const { signAccessToken, signRefreshToken, refreshSecret, isJwtError } = require('../utils/tokens');
 
@@ -47,7 +47,10 @@ function isDevLanOrigin(value) {
 function resetPageLink(req, token) {
   const configured = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
   const path = `/reset-password?token=${encodeURIComponent(token)}`;
-  if (/^https?:\/\//i.test(configured)) return `${configured}${path}`;
+  if (/^https?:\/\//i.test(configured)) {
+    if (process.env.NODE_ENV === 'production' && !/^https:\/\//i.test(configured)) return path;
+    return `${configured}${path}`;
+  }
   const origin = String((req && req.get && req.get('origin')) || '').trim().replace(/\/+$/, '');
   if (origin && isDevLanOrigin(origin)) return `${origin}${path}`;
   return path;
@@ -90,6 +93,10 @@ exports.login = async (req, res) => {
   // Same response, and a comparable delay, for an unknown id and a wrong password.
   const ok = await passwordMatches(user && user.password_hash, password);
   if (!ok) return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
+
+  if (shouldRehash(user.password_hash)) {
+    await db.query('UPDATE users SET password_hash = ? WHERE id = ?', [await hashPassword(password), user.id]);
+  }
 
   res.json({ ...issueSession(user), user: publicUser(user) });
 };

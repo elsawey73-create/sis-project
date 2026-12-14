@@ -34,14 +34,12 @@ router.get('/plan', async (req, res) => {
   if (!plan) throw new HttpError(404, 'NOT_FOUND');
   if (await resultsAreHidden(db, req.user.id)) {
     plan.completed = [];
+    plan.remaining = [];
+    plan.recommendations = [];
     plan.doneHours = null;
+    plan.planHours = null;
     plan.progressPct = null;
     plan.results_hidden = true;
-    plan.recommendations = (plan.recommendations || []).map((course) => {
-      const copy = { ...course };
-      delete copy.retake;
-      return copy;
-    });
   }
   res.json(plan);
 });

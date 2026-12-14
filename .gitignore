@@ -16,3 +16,6 @@ id_ed25519
 *.dump
 *.sql.gz
 *.bak
+*.sql
+!backend/sql/
+!backend/sql/**

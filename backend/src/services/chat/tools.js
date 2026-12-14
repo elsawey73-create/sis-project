@@ -234,10 +234,17 @@ const HANDLERS = {
       );
       offerings = rows;
     }
-    const courses = recommendations.slice(0, 6).map((course) => ({
+    let courses = recommendations.slice(0, 6).map((course) => ({
       ...course,
       offeringId: offerings.find((row) => row.code === course.code)?.id || null,
     }));
+    if (await resultsAreHidden(db, actor.id)) {
+      courses = courses.map((course) => {
+        const copy = { ...course };
+        delete copy.retake;
+        return copy;
+      }).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+    }
     const blocks = [{ type: 'recommendations', courses }];
     const offeringIds = courses.map((course) => course.offeringId).filter(Boolean);
     if (offeringIds.length) {
@@ -587,7 +594,7 @@ async function regulationReply(actor, args, db, topic) {
   const { answerQuestion } = require('../../domain/regulations');
   const limits = await loadLimits(db);
   let gpa = null;
-  if (actor.role === 'student') {
+  if (actor.role === 'student' && !await resultsAreHidden(db, actor.id)) {
     const standing = await getStanding(db, actor.id);
     gpa = standing.cgpa;
   }

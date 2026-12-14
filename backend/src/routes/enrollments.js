@@ -7,6 +7,7 @@ const { getStanding, maxCredits } = require('../services/gpa');
 const { occupying } = require('../domain/enrollment');
 const { audit } = require('../services/audit');
 const { scheduleIcs, schedulePdf } = require('../services/exports');
+const { resultsAreHidden } = require('../services/features/regulationStore');
 
 router.use(authenticate, authorize('student'));
 
@@ -32,10 +33,12 @@ router.get('/me', async (req, res) => {
   );
   await attachMeetings(rows, 'offering_id');
   const standing = await getStanding(db, req.user.id);
+  const hidden = await resultsAreHidden(db, req.user.id);
+  const courses = hidden ? rows.filter((row) => row.status !== 'completed' && row.status !== 'failed') : rows;
   res.json({
     semester: sem,
-    courses: rows,
-    total_credits: rows.reduce((s, r) => s + r.credit_hours, 0),
+    courses,
+    total_credits: courses.reduce((s, r) => s + r.credit_hours, 0),
     max_credits: maxCredits(standing),
   });
 });

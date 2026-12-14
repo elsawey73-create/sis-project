@@ -51,6 +51,11 @@ test('password reset link ignores a public Origin when FRONTEND_URL is unset', (
     assert.equal(devPublic.includes('evil.example'), false);
     const publicIp = resetPageLink(reqWithOrigin('http://8.8.8.8:5173'), 'reset-token');
     assert.equal(publicIp.includes('8.8.8.8'), false);
+    process.env.NODE_ENV = 'production';
+    process.env.FRONTEND_URL = 'http://app.example';
+    const insecure = resetPageLink(reqWithOrigin('https://evil.example'), 'reset-token');
+    assert.equal(insecure.includes('app.example'), false);
+    assert.equal(insecure.startsWith('/reset-password?token='), true);
   });
 });
 
@@ -112,6 +117,8 @@ test('gitignore covers env files, keys, and database dumps, and keeps migrations
   assert.equal(ignored('backups/db.dump'), true);
   assert.equal(ignored('backups/dump.sql.gz'), true);
   assert.equal(ignored('backend/sql/001_init.sql'), false);
+  assert.equal(ignored('backup.sql'), true);
+  assert.equal(ignored('backend/sql/999_future.sql'), false);
 });
 
 function gradeRow() {
@@ -161,6 +168,13 @@ function installHoldStub() {
       return [[{ id: 1, name_ar: 'خريف', name_en: 'Fall', registration_open: 1 }]];
     }
     if (text.includes('COUNT(*) AS courses')) return [[{ courses: 1, credits: 3 }]];
+    if (text.includes('AS credits')) return [[{ credits: 3 }]];
+    if (text.includes('FROM courses c WHERE c.department_id')) {
+      return [[{ id: 9, code: 'CS101', name_ar: 'مقدمة', name_en: 'Intro', credit_hours: 3 }]];
+    }
+    if (text.includes("e.status IN ('completed','failed','enrolled')")) {
+      return [[{ course_id: 9, status: 'completed' }]];
+    }
     if (text.includes('FROM career_tracks')) {
       return [[{ id: 1, code: 'SOFT', name_ar: 'مهارات', name_en: 'Soft' }]];
     }
@@ -191,6 +205,8 @@ function buildApp() {
   const app = express();
   app.use(express.json());
   app.use('/api/student', require('../src/routes/student'));
+  app.use('/api/offerings', require('../src/routes/offerings'));
+  app.use('/api/enrollments', require('../src/routes/enrollments'));
   app.use('/api/chat', require('../src/routes/chat'));
   app.use('/api/predictions', require('../src/routes/predictions'));
   app.use('/api', require('../src/routes/features'));
@@ -288,6 +304,31 @@ test('a financial hold hides grades on the other student endpoints and the assis
     assert.equal(passport.status, 200);
     assert.equal(passport.json[0].percent, 0);
     assert.equal(passport.json[0].skills[0].earned, 0);
+
+    const plan = await call(app, 'GET', '/api/student/plan', { token });
+    assert.equal(plan.status, 200);
+    assert.deepEqual(plan.json.remaining, []);
+    assert.deepEqual(plan.json.recommendations, []);
+    assert.equal(plan.json.planHours, null);
+    assert.equal(JSON.stringify(plan.json).includes('3.7'), false);
+    assert.equal(JSON.stringify(plan.json).includes('CS101'), false);
+
+    const registration = await call(app, 'GET', '/api/features/registration/status', { token });
+    assert.equal(registration.status, 200);
+    assert.equal(registration.json.gpa, null);
+    assert.equal(JSON.stringify(registration.json).includes('3.7'), false);
+
+    const options = await call(app, 'GET', '/api/features/schedules/options', { token });
+    assert.equal(options.status, 200);
+    assert.equal(options.json.gpa, null);
+    assert.equal(JSON.stringify(options.json).includes('3.7'), false);
+
+    const credit = await call(app, 'POST', '/api/chat', {
+      token,
+      body: { message: 'can I register 18 hours with my GPA', lang: 'en' },
+    });
+    assert.equal(credit.status, 200);
+    assert.equal(JSON.stringify(credit.json).includes('3.7'), false);
   } finally {
     restoreQuery();
     clearRateLimits();
@@ -315,6 +356,55 @@ test('unknown login still takes a password hash comparison', async () => {
     assert.equal(res.statusCode, 401);
     assert.equal(res.body.error, 'INVALID_CREDENTIALS');
     assert.ok(elapsed >= 40, `unknown account returned in ${elapsed}ms`);
+  } finally {
+    restoreQuery();
+    clearRateLimits();
+  }
+});
+
+test('a successful login rehashes a hash below the current cost', async () => {
+  const bcrypt = require('bcryptjs');
+  const crypto = require('crypto');
+  const { login } = require('../src/controllers/authController');
+  clearRateLimits();
+  const secret = crypto.randomBytes(9).toString('hex');
+  const oldHash = await bcrypt.hash(secret, 4);
+  const updates = [];
+  db.query = async (sql, params) => {
+    const text = String(sql);
+    if (text.includes('UPDATE users SET password_hash')) {
+      updates.push(params[0]);
+      return [{ affectedRows: 1 }];
+    }
+    if (text.includes('FROM users')) {
+      return [[{
+        id: 3,
+        login_id: 'rehash-user',
+        password_hash: oldHash,
+        full_name_ar: 'ا',
+        full_name_en: 'Rehash',
+        role: 'student',
+        preferred_lang: 'en',
+        token_version: 0,
+      }]];
+    }
+    return [[]];
+  };
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(payload) { this.body = payload; return this; },
+  };
+  try {
+    await login({
+      body: { login_id: 'rehash-user', password: secret },
+      ip: '203.0.113.77',
+      headers: {},
+    }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(updates.length, 1);
+    assert.match(updates[0], /^\$2[aby]\$12\$/);
   } finally {
     restoreQuery();
     clearRateLimits();

@@ -53,12 +53,14 @@ router.get('/features/registration/status', authorize('student'), async (req, re
     );
     credits = Number(row.credits);
   }
+  const hidden = !!(hold && hold.hidesResults);
   res.json({
     semester: sem || null,
     credits,
     minCredits: limits.minCredits,
     maxCredits: creditCap(standing.cgpa, limits.creditBands),
-    gpa: standing.cgpa,
+    gpa: hidden ? null : standing.cgpa,
+    results_hidden: hidden,
     hold,
   });
 });
