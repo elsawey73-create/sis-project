@@ -44,6 +44,16 @@ function storedFileName(mime) {
   return crypto.randomBytes(16).toString('hex') + (EXTENSION[mime] || '.bin');
 }
 
+function displayFileName(name, mime) {
+  const ext = EXTENSION[mime] || '';
+  let base = String(name || 'upload').split(/[\r\n]/)[0].split(/[/\\]/).pop();
+  base = base.replace(/[\u0000-\u001f\u007f"\\;]/g, '').replace(/^\.+/, '').trim();
+  if (!base || base === '.' || base === '..') base = 'upload';
+  base = base.slice(0, 180);
+  if (ext && !base.toLowerCase().endsWith(ext) && !/\.[a-z0-9]{1,8}$/i.test(base)) base += ext;
+  return base.slice(0, 200);
+}
+
 function sniffMime(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
@@ -55,8 +65,8 @@ function sniffMime(buf) {
 }
 
 function safeFileName(name) {
-  const base = String(name || 'upload').split(/[/\\]/).pop().replace(/["\r\n]/g, '');
-  return base.slice(0, 200) || 'upload';
+  const base = displayFileName(name, '');
+  return base || 'upload';
 }
 
 function decodeUpload(body, { maxBytes, required = false } = {}) {
@@ -87,7 +97,8 @@ function decodeUpload(body, { maxBytes, required = false } = {}) {
     throw new HttpError(400, 'FILE_TYPE');
   }
   return {
-    file_name: storedFileName(mime),
+    file_name: displayFileName(body.file_name, mime),
+    stored_name: storedFileName(mime),
     file_mime: mime,
     file_blob: buf,
   };

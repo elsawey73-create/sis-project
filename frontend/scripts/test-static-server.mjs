@@ -38,6 +38,7 @@ test('the static server sends security headers and does not serve sensitive path
     assert.equal(homeHeaders['x-content-type-options'], 'nosniff');
     assert.equal(homeHeaders['referrer-policy'], 'no-referrer');
     assert.match(homeHeaders['permissions-policy'], /camera=\(self\)/);
+    assert.match(homeHeaders['permissions-policy'], /microphone=\(self\)/);
     assert.equal(homeHeaders['permissions-policy'].includes('bluetooth'), false);
     assert.match(homeHeaders['strict-transport-security'], /max-age=31536000/);
     assert.equal(homeHeaders['x-powered-by'], undefined);

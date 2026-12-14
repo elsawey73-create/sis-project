@@ -11,7 +11,7 @@ delete process.env.RESEND_API_KEY;
 delete process.env.PASSWORD_RESET_RETURN_LINK;
 
 const { resetPageLink } = require('../src/controllers/authController');
-const { decodeUpload } = require('../src/utils/uploads');
+const { decodeUpload, contentDisposition } = require('../src/utils/uploads');
 const { clearRateLimits } = require('../src/utils/rateLimit');
 const { HttpError } = require('../src/utils/errors');
 const db = require('../src/config/db');
@@ -98,7 +98,24 @@ test('office uploads must match the declared container, not only the mime label'
     file_mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   }, { maxBytes: 100000 });
   assert.equal(docx.file_mime, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-  assert.match(docx.file_name, /^[a-f0-9]{32}\.docx$/);
+  assert.equal(docx.file_name, 'notes.docx');
+  assert.match(docx.stored_name, /^[a-f0-9]{32}\.docx$/);
+});
+
+test('a download name keeps the sanitised original and drops header and path characters', () => {
+  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(16, 2)]);
+  const uploaded = decodeUpload({
+    file_base64: pdf.toString('base64'),
+    file_name: 'reports/../../my notes".pdf\r\nX-Evil: 1',
+    file_mime: 'application/pdf',
+  }, { maxBytes: 100000 });
+  assert.equal(uploaded.file_name, 'my notes.pdf');
+  assert.match(uploaded.stored_name, /^[a-f0-9]{32}\.pdf$/);
+  const header = contentDisposition(uploaded.file_name);
+  assert.equal(header, 'attachment; filename="my notes.pdf"');
+  assert.equal(header.includes('\r'), false);
+  assert.equal(header.includes('\n'), false);
+  assert.equal(header.includes('X-Evil'), false);
 });
 
 test('gitignore covers env files, keys, and database dumps, and keeps migrations', () => {
@@ -169,6 +186,12 @@ function installHoldStub() {
     }
     if (text.includes('COUNT(*) AS courses')) return [[{ courses: 1, credits: 3 }]];
     if (text.includes('AS credits')) return [[{ credits: 3 }]];
+    if (text.includes('sub.grade')) {
+      return [[{ id: 1, title: 'Homework', code: 'CS101', grade: 91, submission_id: 4 }]];
+    }
+    if (text.includes('att.score')) {
+      return [[{ id: 2, title: 'Quiz', code: 'CS101', score: 88 }]];
+    }
     if (text.includes('FROM courses c WHERE c.department_id')) {
       return [[{ id: 9, code: 'CS101', name_ar: 'مقدمة', name_en: 'Intro', credit_hours: 3 }]];
     }
@@ -205,6 +228,7 @@ function buildApp() {
   const app = express();
   app.use(express.json());
   app.use('/api/student', require('../src/routes/student'));
+  app.use('/api/coursework', require('../src/routes/coursework'));
   app.use('/api/offerings', require('../src/routes/offerings'));
   app.use('/api/enrollments', require('../src/routes/enrollments'));
   app.use('/api/chat', require('../src/routes/chat'));
@@ -322,6 +346,13 @@ test('a financial hold hides grades on the other student endpoints and the assis
     assert.equal(options.status, 200);
     assert.equal(options.json.gpa, null);
     assert.equal(JSON.stringify(options.json).includes('3.7'), false);
+
+    const coursework = await call(app, 'GET', '/api/coursework/mine', { token });
+    assert.equal(coursework.status, 200);
+    assert.equal(coursework.json.assignments[0].grade, null);
+    assert.equal(coursework.json.quizzes[0].score, null);
+    assert.equal(JSON.stringify(coursework.json).includes('91'), false);
+    assert.equal(JSON.stringify(coursework.json).includes('88'), false);
 
     const credit = await call(app, 'POST', '/api/chat', {
       token,

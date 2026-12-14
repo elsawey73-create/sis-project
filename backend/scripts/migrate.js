@@ -216,6 +216,9 @@ async function patchAcu(conn) {
   }
 
   await addColumn(conn, 'chat_messages', 'payload_json', 'TEXT NULL');
+  await addColumn(conn, 'assignment_submissions', 'stored_name', 'VARCHAR(80) NULL');
+  await addColumn(conn, 'lecture_materials', 'stored_name', 'VARCHAR(80) NULL');
+  await addColumn(conn, 'admission_documents', 'stored_name', 'VARCHAR(80) NULL');
   await patchAcu(conn);
 
   console.log(`Database \`${dbName}\` is ready.`);

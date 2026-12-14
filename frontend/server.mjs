@@ -76,7 +76,7 @@ function securityHeaders() {
     'X-Frame-Options': 'DENY',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(self), payment=()',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self), payment=()',
   };
   if (process.env.NODE_ENV === 'production') {
     headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';

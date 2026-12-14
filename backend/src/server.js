@@ -76,6 +76,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
 }));
 app.use((req, res, next) => {
+  // This header applies only to documents served by the API. The website's
+  // SpeechRecognition button is governed by the page at frontend/server.mjs.
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), bluetooth=()');
   next();
 });
