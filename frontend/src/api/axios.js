@@ -3,8 +3,9 @@ import { Capacitor } from '@capacitor/core';
 import { createSessionRefresh, shouldRefresh, ACCESS_KEY, REFRESH_KEY } from './refreshSession';
 
 // Vite inlines VITE_API_URL at build time. Include the /api suffix.
-// `npm run dev` falls back to the page hostname on port 5000 so a phone on the
-// LAN can reach a local API. A production build without VITE_API_URL fails on load.
+// `npm run dev` calls `/api` on the same host as the page. Vite proxies that
+// to the API on port 5000, so a forwarded page and a phone on the LAN both
+// reach this machine's database. A production build without VITE_API_URL fails on load.
 //
 // The Capacitor WebView is a different origin (https://localhost on Android,
 // capacitor://localhost on iOS). A relative path or the dev page-host fallback
@@ -19,7 +20,7 @@ function apiBaseUrl() {
   }
   const configured = import.meta.env.VITE_API_URL;
   if (configured) return configured;
-  if (import.meta.env.DEV) return `http://${window.location.hostname}:5000/api`;
+  if (import.meta.env.DEV) return '/api';
   throw new Error('VITE_API_URL is required for a production build.');
 }
 
