@@ -39,7 +39,7 @@ Copy `backend/.env.example` to `backend/.env` for a local file, or set the same 
 | `CORS_ORIGINS` | Required, comma-separated browser origins such as `https://unidex.example.com`. This is the site the browser loads, not the API URL. Spaces around commas are trimmed. An empty value in development allows every origin and prints a warning. Production exits when the list is empty. When the list is non-empty the API also allows the Capacitor origins `https://localhost` and `capacitor://localhost` |
 | `PORT` | Listen port. `5000` when unset, including in production. Many hosts set this themselves |
 | `NODE_ENV` | Set `production` on the public API process |
-| `FRONTEND_URL` | Public site origin used in password-reset links, with no path and no trailing slash, for example `https://unidex.example.com`. When it is empty the API uses the request `Origin`, then a relative path |
+| `FRONTEND_URL` | Public site origin used in password-reset links, with no path and no trailing slash, for example `https://unidex.example.com`. When it is empty the link is relative. Development may still use a localhost or private-LAN `Origin`. Any other `Origin` is ignored |
 | `RESEND_API_KEY` | Resend API key used to email reset links. When it is empty the API still starts and logs a warning. Do not commit the real value |
 | `RESEND_FROM` | From address. When it is empty the sender is `Unidex <onboarding@resend.dev>`. That Resend test sender can deliver only to the email address of the Resend account owner |
 
@@ -110,7 +110,13 @@ $env:VITE_API_URL = "https://api.example.com/api"
 npm run build
 ```
 
-Output is `frontend/dist`. Serve that directory as a static site. The API process does not serve it. A short copy of this build note is in `frontend/README.md`.
+Output is `frontend/dist`. The API process does not serve it. From `frontend`, `npm start` runs `node server.mjs`, which serves `dist` on `0.0.0.0:$PORT`, sends the site security headers, and answers 404 for env files, git metadata, keys, and database dumps. The hosted static service should use that start command (`npm start`) instead of `npx serve`. `CONNECT_ORIGINS` is an optional comma-separated list of extra API origins for the Content-Security-Policy `connect-src` directive. The production API origin is already included. A short copy of this build note is in `frontend/README.md`.
+
+## Database backups
+
+The API does not run a database backup. `backend/scripts/backup-drill.js` (`npm run backup:drill` from `backend`) creates a throwaway local database, writes a logical dump, drops the database, restores the dump, checks the row, and deletes the drill database. It exits if `NODE_ENV=production` or if `DB_HOST` is not `localhost` or `127.0.0.1`. It does not print credentials and it does not touch `DB_NAME`.
+
+A daily copy of the hosted MySQL database has to be turned on in the host's backup schedule. This repository does not enable that schedule.
 
 `npm run preview` serves the build locally. It is not the production host.
 

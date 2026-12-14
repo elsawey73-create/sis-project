@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node scripts/migrate.js && node src/server.js",
-    "test": "node --test scripts/test-attendance-policy.js scripts/test-predictor.js scripts/test-chat-rules.js scripts/test-assistant.js scripts/test-llm.js scripts/test-engines.js scripts/test-demo-catalog.js scripts/test-security.js",
+    "test": "node --test scripts/test-attendance-policy.js scripts/test-predictor.js scripts/test-chat-rules.js scripts/test-assistant.js scripts/test-llm.js scripts/test-engines.js scripts/test-demo-catalog.js scripts/test-security.js scripts/test-audit-2026-12-14.js",
+    "test:http": "node scripts/test-audit-http.js",
     "security:scan": "node scripts/security-scan.js",
     "llm:check": "node scripts/llm-check.js",
     "db:init": "node scripts/migrate.js",
+    "backup:drill": "node scripts/backup-drill.js",
     "seed": "node src/seed.js",
     "seed:demo": "node scripts/seed-demo.js",
     "seed:demo:clean": "node scripts/seed-demo-clean.js",

@@ -64,4 +64,9 @@ async function registrationHold(q, studentId) {
   }
 }
 
-module.exports = { loadLimits, registrationHold, DEFAULTS, parseLimits };
+async function resultsAreHidden(q, studentId) {
+  const hold = await registrationHold(q, studentId);
+  return !!(hold && hold.hidesResults);
+}
+
+module.exports = { loadLimits, registrationHold, resultsAreHidden, DEFAULTS, parseLimits };

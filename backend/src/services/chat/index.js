@@ -6,6 +6,7 @@ const { completeWithTools, toolDefinitions, replyLanguage, keepReply } = require
 const { selectTools, ALLOWED, allowed } = require('./selectTools');
 const { extractLookupQuery } = require('./lookup');
 const { executeTool, insightsFor } = require('./tools');
+const { resultsAreHidden } = require('../features/regulationStore');
 
 async function studentContext(studentId) {
   const prediction = await predictForStudent(studentId);
@@ -198,7 +199,16 @@ async function answerActor(actor, message, options = {}) {
   // Model prose first. Cards stay on `blocks`. The tool's canned sentence is only a stand-in when the model wrote nothing.
   let reply = modelUseful ? modelText : replies.filter(Boolean).join('\n');
   if (!reply && actor.role === 'student') {
-    const context = await studentContext(actor.id);
+    let context = await studentContext(actor.id);
+    if (await resultsAreHidden(db, actor.id)) {
+      context = {
+        ...context,
+        cgpa: null,
+        published: [],
+        recommendations: [],
+        predictions: { courses: [], cgpa: null },
+      };
+    }
     const ruled = answerFromContext(message, context);
     reply = typeof ruled === 'string' ? ruled : ruled.reply;
   }

@@ -3,7 +3,7 @@ const db = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { getStanding, standingFromAttempts, maxes, isPassOnly } = require('../services/gpa');
-const { loadLimits, registrationHold } = require('../services/features/regulationStore');
+const { loadLimits, resultsAreHidden } = require('../services/features/regulationStore');
 const { creditCap } = require('../domain/registrationRules');
 const { occupying } = require('../domain/enrollment');
 const { audit } = require('../services/audit');
@@ -15,12 +15,34 @@ router.use(authenticate, authorize('student'));
 
 // Dashboard summary.
 router.get('/dashboard', async (req, res) => {
-  res.json(await studentDashboard(req.user.id));
+  const data = await studentDashboard(req.user.id);
+  if (await resultsAreHidden(db, req.user.id)) {
+    data.results_hidden = true;
+    data.standing = { cgpa: null, credits_attempted: null, credits_earned: null };
+    data.creditsEarned = null;
+    data.creditsRemaining = null;
+    data.passed = null;
+    data.failed = null;
+  } else {
+    data.results_hidden = false;
+  }
+  res.json(data);
 });
 
 router.get('/plan', async (req, res) => {
   const plan = await planFor(req.user.id);
   if (!plan) throw new HttpError(404, 'NOT_FOUND');
+  if (await resultsAreHidden(db, req.user.id)) {
+    plan.completed = [];
+    plan.doneHours = null;
+    plan.progressPct = null;
+    plan.results_hidden = true;
+    plan.recommendations = (plan.recommendations || []).map((course) => {
+      const copy = { ...course };
+      delete copy.retake;
+      return copy;
+    });
+  }
   res.json(plan);
 });
 
@@ -53,8 +75,10 @@ router.get('/summary', async (req, res) => {
     current = { courses: c.courses, credits: Number(c.credits) };
   }
   const limits = await loadLimits(db);
+  const hidden = await resultsAreHidden(db, req.user.id);
   res.json({
-    standing,
+    standing: hidden ? { cgpa: null, credits_attempted: null, credits_earned: null } : standing,
+    results_hidden: hidden,
     semester: sem || null,
     current,
     max_credits: creditCap(standing.cgpa, limits.creditBands),
@@ -63,8 +87,7 @@ router.get('/summary', async (req, res) => {
 });
 
 async function hiddenResults(studentId) {
-  const hold = await registrationHold(db, studentId);
-  if (hold?.hidesResults) throw new HttpError(403, 'RESULTS_HIDDEN', { reason: hold.reason });
+  if (await resultsAreHidden(db, studentId)) throw new HttpError(403, 'RESULTS_HIDDEN');
 }
 
 // Published grades, one row per course.
@@ -185,6 +208,7 @@ router.get('/terms', async (req, res) => {
 });
 
 router.get('/export.xlsx', async (req, res) => {
+  await hiddenResults(req.user.id);
   const transcript = await buildTranscript(req.user.id);
   const grades = [];
   transcript.semesters.forEach((semester) => {

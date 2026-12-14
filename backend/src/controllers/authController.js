@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const db = require('../config/db');
 const { withTx } = require('../utils/tx');
 const { limitAuthAttempt } = require('../utils/rateLimit');
-const { hashPassword } = require('../utils/passwords');
+const { hashPassword, passwordMatches } = require('../utils/passwords');
 const { sendPasswordResetEmail } = require('../services/mail');
 const { signAccessToken, signRefreshToken, refreshSecret, isJwtError } = require('../utils/tokens');
 
@@ -23,13 +23,37 @@ function includeDevResetLink() {
   return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on';
 }
 
+// A public Origin must not choose the host of a reset link. Development may
+// still use a localhost or private-LAN origin so a phone on the same network
+// can open the link. Production uses FRONTEND_URL only.
+function isDevLanOrigin(value) {
+  if (process.env.NODE_ENV !== 'development') return false;
+  let url;
+  try { url = new URL(value); } catch { return false; }
+  if (url.username || url.password) return false;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part))) return false;
+  const nums = parts.map(Number);
+  if (nums.some((part) => part > 255)) return false;
+  if (nums[0] === 10) return true;
+  if (nums[0] === 192 && nums[1] === 168) return true;
+  if (nums[0] === 172 && nums[1] >= 16 && nums[1] <= 31) return true;
+  return false;
+}
+
 function resetPageLink(req, token) {
   const configured = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
-  const originHeader = String(req.get('origin') || '').trim().replace(/\/+$/, '');
-  const base = configured || originHeader;
   const path = `/reset-password?token=${encodeURIComponent(token)}`;
-  return base ? `${base}${path}` : path;
+  if (/^https?:\/\//i.test(configured)) return `${configured}${path}`;
+  const origin = String((req && req.get && req.get('origin')) || '').trim().replace(/\/+$/, '');
+  if (origin && isDevLanOrigin(origin)) return `${origin}${path}`;
+  return path;
 }
+
+exports.resetPageLink = resetPageLink;
 
 
 function issueSession(user) {
@@ -63,8 +87,8 @@ exports.login = async (req, res) => {
   ]);
   const user = rows[0];
 
-  // Same response for an unknown id and a wrong password.
-  const ok = user && (await bcrypt.compare(password, user.password_hash));
+  // Same response, and a comparable delay, for an unknown id and a wrong password.
+  const ok = await passwordMatches(user && user.password_hash, password);
   if (!ok) return res.status(401).json({ error: 'INVALID_CREDENTIALS' });
 
   res.json({ ...issueSession(user), user: publicUser(user) });

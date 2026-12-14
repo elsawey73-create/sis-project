@@ -6,10 +6,12 @@ const { studentDashboard } = require('../portal');
 const { register } = require('../registration');
 const { notify } = require('../notify');
 const { allowed } = require('./selectTools');
+const { resultsAreHidden } = require('../features/regulationStore');
 const { parseHypotheticals, simulateGpa, LETTERS } = require('./simulate');
 const { decideMatch, rankStudents } = require('./lookup');
 
 const MUTATING = new Set(['create_registration_request', 'create_reminder']);
+const GRADE_TOOLS = new Set(['get_profile', 'get_grades', 'get_predictions', 'simulate_gpa', 'generate_study_plan']);
 
 function forbidden() {
   const error = new Error('FORBIDDEN');
@@ -42,6 +44,13 @@ async function offeringForInstructor(db, actor, offeringId) {
 async function executeTool(actor, name, args = {}, options = {}) {
   if (!allowed(actor.role, name)) throw forbidden();
   const db = options.db || defaultDb;
+  if (actor.role === 'student' && GRADE_TOOLS.has(name) && await resultsAreHidden(db, actor.id)) {
+    const arabic = args.lang === 'ar';
+    return blockResult(
+      arabic ? 'النتائج مخفية بسبب مانع مالي.' : 'Results are hidden by a financial hold.',
+      []
+    );
+  }
   if (MUTATING.has(name) && !options.confirmed) {
     return blockResult(
       actor.role === 'student' ? 'Confirm this action to continue.' : 'Confirm this action to continue.',
@@ -608,6 +617,7 @@ async function regulationReply(actor, args, db, topic) {
 
 async function insightsFor(actor, db = defaultDb) {
   if (actor.role !== 'student') return [];
+  if (await resultsAreHidden(db, actor.id)) return [];
   try {
     const prediction = await predictForStudent(actor.id);
     const items = [];

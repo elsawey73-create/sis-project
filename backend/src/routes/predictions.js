@@ -3,6 +3,7 @@ const db = require('../config/db');
 const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { predictForStudent } = require('../services/predictor');
+const { resultsAreHidden } = require('../services/features/regulationStore');
 
 async function studentExists(studentId) {
   const [[row]] = await db.query('SELECT user_id FROM students WHERE user_id = ?', [studentId]);
@@ -33,6 +34,7 @@ async function ownOffering(offeringId, user) {
 }
 
 router.get('/me', authenticate, authorize('student'), async (req, res) => {
+  if (await resultsAreHidden(db, req.user.id)) throw new HttpError(403, 'RESULTS_HIDDEN');
   res.json(await predictForStudent(req.user.id));
 });
 

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 import useFetch from '../hooks/useFetch';
-import { GRADUATION_HOURS, formatHours, graduationProgress } from '../utils/academic';
+import { GRADUATION_HOURS, formatHours, graduationProgress, publicStanding } from '../utils/academic';
 import { givenName } from '../utils/format';
 import { LoadError, Loading } from './ui';
 import Glyph, { IconCircle } from './shell/Icons';
@@ -35,10 +35,15 @@ export default function StudentOverview({ name, studentCode, department, level, 
   if (summary.loading) return <Loading />;
   if (summary.error || !sum) return <LoadError error={summary.error} onRetry={summary.reload} />;
 
-  const earned = formatHours(board?.creditsEarned ?? sum.standing?.credits_earned);
-  const progress = graduationProgress(board?.creditsEarned ?? sum.standing?.credits_earned, board?.creditsRequired || GRADUATION_HOURS);
+  const stats = publicStanding({
+    hidden: Boolean(sum.results_hidden || board?.results_hidden),
+    cgpa: sum.standing?.cgpa,
+    creditsEarned: board?.creditsEarned ?? sum.standing?.credits_earned,
+  });
+  const progress = graduationProgress(stats.hidden ? 0 : stats.earned, board?.creditsRequired || GRADUATION_HOURS);
   const percent = Math.round(progress.percent);
-  const gpa = sum.standing?.cgpa ?? '—';
+  const gpa = stats.hidden ? t('error.RESULTS_HIDDEN') : (stats.gpa ?? '—');
+  const earned = stats.hidden ? '—' : formatHours(stats.earned);
   const attendance = board?.attendancePct;
   const courses = board?.registered ?? sum.current?.courses ?? 0;
   const first = givenName(name);
@@ -97,15 +102,15 @@ export default function StudentOverview({ name, studentCode, department, level, 
           <div>
             <div className="stat-label">{t('stat.gpa')}</div>
             <div className="stat-value">{gpa}</div>
-            <div className="stat-hint">{t('dash.outOf')}</div>
+            <div className="stat-hint">{stats.hidden ? '' : t('dash.outOf')}</div>
           </div>
         </article>
         <article className="stat-card">
           <IconCircle name="cap" />
           <div>
             <div className="stat-label">{t('stat.credits')}</div>
-            <div className="stat-value"><bdi dir="ltr">{earned} / {progress.total}</bdi></div>
-            <div className="stat-hint">{t('dash.percentDone').replace('{n}', String(percent))}</div>
+            <div className="stat-value"><bdi dir="ltr">{stats.hidden ? earned : `${earned} / ${progress.total}`}</bdi></div>
+            <div className="stat-hint">{stats.hidden ? '' : t('dash.percentDone').replace('{n}', String(percent))}</div>
           </div>
         </article>
         <article className="stat-card">

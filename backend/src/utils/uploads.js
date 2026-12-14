@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { HttpError } = require('./errors');
 
 const ALLOWED_MIME = new Set([
@@ -12,6 +13,36 @@ const ALLOWED_MIME = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]);
+
+const EXTENSION = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'text/plain': '.txt',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+};
+
+function isZip(buf) {
+  if (buf.length < 4 || buf[0] !== 0x50 || buf[1] !== 0x4b) return false;
+  return (buf[2] === 0x03 && buf[3] === 0x04)
+    || (buf[2] === 0x05 && buf[3] === 0x06)
+    || (buf[2] === 0x07 && buf[3] === 0x08);
+}
+
+function isOleCompound(buf) {
+  return buf.length >= 8
+    && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0
+    && buf[4] === 0xa1 && buf[5] === 0xb1 && buf[6] === 0x1a && buf[7] === 0xe1;
+}
+
+function storedFileName(mime) {
+  return crypto.randomBytes(16).toString('hex') + (EXTENSION[mime] || '.bin');
+}
 
 function sniffMime(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
@@ -43,11 +74,20 @@ function decodeUpload(body, { maxBytes, required = false } = {}) {
   let mime = declared;
   if (!mime || mime === 'application/octet-stream') mime = sniffed || '';
   if (!ALLOWED_MIME.has(mime)) throw new HttpError(400, 'FILE_TYPE');
+  if (mime === 'application/msword') {
+    if (!isOleCompound(buf)) throw new HttpError(400, 'FILE_TYPE');
+  } else if (mime.startsWith('application/vnd.openxmlformats-officedocument.')) {
+    if (!isZip(buf)) throw new HttpError(400, 'FILE_TYPE');
+  } else if (mime === 'text/plain') {
+    if (sniffed || buf.includes(0)) throw new HttpError(400, 'FILE_TYPE');
+  } else if (!sniffed || sniffed !== mime) {
+    throw new HttpError(400, 'FILE_TYPE');
+  }
   if (sniffed && declared && declared !== 'application/octet-stream' && sniffed !== declared && !declared.startsWith('application/vnd.')) {
     throw new HttpError(400, 'FILE_TYPE');
   }
   return {
-    file_name: safeFileName(body.file_name),
+    file_name: storedFileName(mime),
     file_mime: mime,
     file_blob: buf,
   };

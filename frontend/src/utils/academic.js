@@ -3,6 +3,16 @@
 export const REGULAR_LOAD_HOURS = 18;
 export const GRADUATION_HOURS = 174;
 
+// A financial hold must not leave a number for the home page to draw.
+export function publicStanding({ hidden, cgpa, creditsEarned } = {}) {
+  if (hidden) return { hidden: true, gpa: null, earned: null };
+  return {
+    hidden: false,
+    gpa: cgpa == null || cgpa === '' ? null : cgpa,
+    earned: creditsEarned == null || creditsEarned === '' ? null : creditsEarned,
+  };
+}
+
 export function formatHours(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return '0';

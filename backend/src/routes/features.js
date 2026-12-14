@@ -8,7 +8,8 @@ const curriculum = require('../services/features/curriculum');
 const documents = require('../services/features/documents');
 const study = require('../services/features/study');
 const waitlist = require('../services/features/waitlist');
-const { loadLimits, registrationHold } = require('../services/features/regulationStore');
+const { loadLimits, registrationHold, resultsAreHidden } = require('../services/features/regulationStore');
+const { concealReadiness } = require('../domain/skillPassport');
 const { getStanding } = require('../services/gpa');
 const { creditCap } = require('../domain/registrationRules');
 const db = require('../config/db');
@@ -75,6 +76,7 @@ router.post('/features/schedules/commit', authorize('student'), async (req, res)
 });
 
 router.get('/features/audit/me', authorize('student'), async (req, res) => {
+  if (await resultsAreHidden(db, req.user.id)) throw new HttpError(403, 'RESULTS_HIDDEN');
   res.json(await study.auditFor(req.user.id));
 });
 
@@ -91,11 +93,13 @@ router.get('/features/audit/:studentId', authorize('admin', 'affairs', 'advisor'
 });
 
 router.post('/features/what-if', authorize('student'), async (req, res) => {
+  if (await resultsAreHidden(db, req.user.id)) throw new HttpError(403, 'RESULTS_HIDDEN');
   res.json(await study.whatIf(req.user.id, req.body || {}));
 });
 
 router.get('/features/passport/me', authorize('student'), async (req, res) => {
-  res.json(await study.passport(req.user.id));
+  const data = await study.passport(req.user.id);
+  res.json(await resultsAreHidden(db, req.user.id) ? concealReadiness(data) : data);
 });
 
 router.get('/features/attendance/me', authorize('student'), async (req, res) => {
