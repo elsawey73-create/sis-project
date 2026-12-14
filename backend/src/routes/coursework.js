@@ -4,10 +4,11 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { HttpError } = require('../utils/errors');
 const { offeringStudio } = require('../services/portal');
 const { decodeUpload, contentDisposition } = require('../utils/uploads');
+const { resultsAreHidden } = require('../services/features/regulationStore');
 
 function fileFromBody(body) {
   const file = decodeUpload(body, { maxBytes: 1500000 });
-  if (!file) return { file_name: null, file_mime: null, file_blob: null };
+  if (!file) return { file_name: null, stored_name: null, file_mime: null, file_blob: null };
   return file;
 }
 
@@ -61,6 +62,10 @@ router.get('/mine', authenticate, authorize('student'), async (req, res) => {
      ORDER BY m.id DESC`,
     [req.user.id]
   );
+  if (await resultsAreHidden(db, req.user.id)) {
+    assignments.forEach((row) => { row.grade = null; });
+    quizzes.forEach((row) => { row.score = null; });
+  }
   res.json({ assignments, quizzes, materials });
 });
 
@@ -110,11 +115,11 @@ router.post('/assignments/:id/submit', authenticate, authorize('student'), async
   await enrolled(req.user.id, assignment.offering_id);
   const file = fileFromBody(req.body);
   await db.query(
-    `INSERT INTO assignment_submissions (assignment_id, student_id, note, file_name, file_mime, file_blob)
-     VALUES (?,?,?,?,?,?)
-     ON DUPLICATE KEY UPDATE note = VALUES(note), file_name = VALUES(file_name), file_mime = VALUES(file_mime),
-       file_blob = VALUES(file_blob), submitted_at = CURRENT_TIMESTAMP`,
-    [assignment.id, req.user.id, String(req.body.note || '').slice(0, 2000), file.file_name, file.file_mime, file.file_blob]
+    `INSERT INTO assignment_submissions (assignment_id, student_id, note, file_name, stored_name, file_mime, file_blob)
+     VALUES (?,?,?,?,?,?,?)
+     ON DUPLICATE KEY UPDATE note = VALUES(note), file_name = VALUES(file_name), stored_name = VALUES(stored_name),
+       file_mime = VALUES(file_mime), file_blob = VALUES(file_blob), submitted_at = CURRENT_TIMESTAMP`,
+    [assignment.id, req.user.id, String(req.body.note || '').slice(0, 2000), file.file_name, file.stored_name, file.file_mime, file.file_blob]
   );
   res.json({ ok: true });
 });
@@ -125,7 +130,7 @@ router.get('/materials/:id/file', authenticate, async (req, res) => {
   if (req.user.role === 'student') await enrolled(req.user.id, row.offering_id);
   else if (req.user.role === 'instructor') await ownOffering(req.user, row.offering_id);
   else if (req.user.role !== 'admin') throw new HttpError(403, 'FORBIDDEN');
-  res.set('Content-Disposition', contentDisposition(row.file_name));
+  res.set('Content-Disposition', contentDisposition(row.file_name, row.file_mime));
   res.type(row.file_mime || 'application/octet-stream');
   res.send(row.file_blob);
 });
@@ -221,8 +226,8 @@ router.post('/offerings/:id/materials', authenticate, authorize('instructor'), a
   if (!title) throw new HttpError(400, 'MISSING_FIELDS');
   const file = fileFromBody(req.body);
   const [created] = await db.query(
-    'INSERT INTO lecture_materials (offering_id, title, file_name, file_mime, file_blob, created_by) VALUES (?,?,?,?,?,?)',
-    [req.params.id, title, file.file_name, file.file_mime, file.file_blob, req.user.id]
+    'INSERT INTO lecture_materials (offering_id, title, file_name, stored_name, file_mime, file_blob, created_by) VALUES (?,?,?,?,?,?,?)',
+    [req.params.id, title, file.file_name, file.stored_name, file.file_mime, file.file_blob, req.user.id]
   );
   res.status(201).json({ id: created.insertId });
 });

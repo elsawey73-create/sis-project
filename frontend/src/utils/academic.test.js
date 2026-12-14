@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GRADUATION_HOURS, REGULAR_LOAD_HOURS, formatHours, graduationProgress } from './academic.js';
+import { GRADUATION_HOURS, REGULAR_LOAD_HOURS, formatHours, graduationProgress, publicStanding } from './academic.js';
 
 test('the regular load is 18 and graduation is 174 hours', () => {
   assert.equal(REGULAR_LOAD_HOURS, 18);
@@ -20,6 +20,20 @@ test('the graduation bar caps at 100 percent and ignores bad input', () => {
   assert.equal(graduationProgress(-4).earned, 0);
   assert.equal(graduationProgress('nope').earned, 0);
   assert.equal(graduationProgress(null).percent, 0);
+});
+
+test('a results hold does not leave a GPA or credit count to render', () => {
+  const shown = publicStanding({ hidden: true, cgpa: 3.7, creditsEarned: 42 });
+  assert.equal(shown.hidden, true);
+  assert.equal(shown.gpa, null);
+  assert.equal(shown.earned, null);
+});
+
+test('without a results hold the GPA and credits stay visible', () => {
+  const shown = publicStanding({ hidden: false, cgpa: 3.7, creditsEarned: 42 });
+  assert.equal(shown.hidden, false);
+  assert.equal(shown.gpa, 3.7);
+  assert.equal(shown.earned, 42);
 });
 
 test('hour labels stay short', () => {

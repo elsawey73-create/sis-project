@@ -5,6 +5,7 @@ const { answerActor, recentHistory, suggestionsFor } = require('../services/chat
 const { insightsFor } = require('../services/chat/tools');
 const db = require('../config/db');
 const { chatBurst } = require('../utils/rateLimit');
+const { resultsAreHidden } = require('../services/features/regulationStore');
 
 router.use(authenticate, authorize('student', 'instructor', 'advisor', 'admin'));
 router.use(chatBurst);
@@ -23,9 +24,14 @@ function pageOf(body) {
 }
 
 router.get('/history', async (req, res) => {
-  const messages = req.user.role === 'student'
+  let messages = req.user.role === 'student'
     ? (await recentHistory(req.user.id)).map((row) => ({ ...row, ...unpack(row.payload_json) }))
     : await staffHistory(req.user.id);
+  if (req.user.role === 'student' && await resultsAreHidden(db, req.user.id)) {
+    messages = messages.map((row) => (row.role === 'assistant'
+      ? { ...row, content: 'Results are hidden by a financial hold.', blocks: [], payload_json: null }
+      : row));
+  }
   res.json({
     messages,
     suggestions: suggestionsFor(actor(req), {}),

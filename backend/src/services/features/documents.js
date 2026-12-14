@@ -4,6 +4,7 @@ const db = require('../../config/db');
 const { HttpError } = require('../../utils/errors');
 const { getStanding } = require('../gpa');
 const { signTranscript, verifyTranscript, makeSerial } = require('../../domain/transcriptVerify');
+const { resultsAreHidden } = require('./regulationStore');
 const { pdfBuffer } = require('../exports');
 
 let devSecret = null;
@@ -110,6 +111,7 @@ async function renderPdf(issued) {
 }
 
 async function issue(studentId, kind) {
+  if (await resultsAreHidden(db, studentId)) throw new HttpError(403, 'RESULTS_HIDDEN');
   const issued = await payloadFor(studentId, kind === 'enrollment' ? 'enrollment' : 'transcript');
   const pdf = await renderPdf(issued);
   return { serial: issued.payload.serial, hash: issued.hash, url: issued.url, pdf };

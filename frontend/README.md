@@ -26,7 +26,7 @@ $env:VITE_API_URL = "https://api.example.com/api"
 npm run build
 ```
 
-Serve `dist` from any static host. The API does not serve these files. A production bundle built without `VITE_API_URL` throws when the app loads. `npm run dev` does not need the variable: it calls `http://<page-hostname>:5000/api`.
+`npm start` serves `dist` with security headers and refuses env, git, key, and dump paths. The API does not serve these files. A production bundle built without `VITE_API_URL` throws when the app loads. `npm run dev` does not need the variable: it calls `http://<page-hostname>:5000/api`.
 
 Hosting steps for the API and the database are in `docs/deployment.md`.
 

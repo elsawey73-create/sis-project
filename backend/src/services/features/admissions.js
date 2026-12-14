@@ -41,8 +41,8 @@ async function apply(body) {
       { maxBytes: 700000, required: true }
     );
     await db.query(
-      'INSERT INTO admission_documents (application_id, kind, file_name, file_mime, file_blob) VALUES (?,?,?,?,?)',
-      [created.insertId, clean(doc.kind, 40), file.file_name, file.file_mime, file.file_blob]
+      'INSERT INTO admission_documents (application_id, kind, file_name, stored_name, file_mime, file_blob) VALUES (?,?,?,?,?,?)',
+      [created.insertId, clean(doc.kind, 40), file.file_name, file.stored_name, file.file_mime, file.file_blob]
     );
   }
   return { id: created.insertId, status: 'pending' };

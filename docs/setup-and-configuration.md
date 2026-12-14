@@ -68,7 +68,7 @@ Frontend (`frontend/package.json`):
 | `API` | `scripts/smoke.js` | Smoke-test base URL. Default `http://localhost:5000/api` |
 | `VITE_API_URL` | `frontend/src/api/axios.js` | Axios `baseURL` on the website when set. Vite inlines it at build time. Include the `/api` suffix. The Capacitor app does not use it |
 | `VITE_NATIVE_API_URL` | `frontend/src/api/axios.js` | Optional API base for the Capacitor app only. Unset uses the production API. Include the `/api` suffix |
-| `FRONTEND_URL` | `controllers/authController.js` | Origin written into password-reset links. Falls back to the request `Origin`, then a relative path |
+| `FRONTEND_URL` | `controllers/authController.js` | Origin written into password-reset links. When empty, the link is relative. Development may use a localhost or private-LAN Origin. A public Origin is ignored |
 | `RESEND_API_KEY` | `services/mail.js`, `server.js` | Resend API key. Empty logs a warning and skips sending. The process still starts |
 | `RESEND_FROM` | `services/mail.js` | From address. Empty uses `Unidex <onboarding@resend.dev>`, which can deliver only to the Resend account owner's email |
 | `PASSWORD_RESET_RETURN_LINK` | `controllers/authController.js` | Local only. `true` adds `reset_link` to the JSON when `NODE_ENV` is not `production`. Unset means off. Production ignores it |

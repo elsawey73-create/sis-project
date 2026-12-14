@@ -56,6 +56,7 @@ const app = express();
 // Railway terminates TLS at one proxy hop. Production trusts that hop so req.ip
 // is the client. Development ignores X-Forwarded-For unless TRUST_PROXY is set.
 app.set('trust proxy', trustProxySetting());
+app.disable('x-powered-by');
 app.use(helmet({
   // The API does not serve the web app. A locked CSP is safe here.
   // cross-origin resource policy stays open so the Vite/Capacitor origins can read JSON.
@@ -68,9 +69,18 @@ app.use(helmet({
       formAction: ["'none'"],
     },
   },
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'no-referrer' },
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: false },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false,
 }));
+app.use((req, res, next) => {
+  // This header applies only to documents served by the API. The website's
+  // SpeechRecognition button is governed by the page at frontend/server.mjs.
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), bluetooth=()');
+  next();
+});
 app.use(corsMiddleware());
 app.use((req, res, next) => {
   express.json({ limit: jsonLimit(req.path) })(req, res, next);

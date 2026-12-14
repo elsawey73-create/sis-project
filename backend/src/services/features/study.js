@@ -10,7 +10,7 @@ const { roomHeatmap } = require('../../domain/heatmap');
 const { riskScore } = require('../../domain/earlyWarning');
 const { letterPoints } = require('../chat/simulate');
 const { getStanding } = require('../gpa');
-const { loadLimits } = require('./regulationStore');
+const { loadLimits, resultsAreHidden } = require('./regulationStore');
 const { notifyOnce } = require('../notify');
 const { registerMany } = require('../registration');
 const { creditCap } = require('../../domain/registrationRules');
@@ -107,10 +107,17 @@ function groupSections(rows) {
 async function scheduleOptions(studentId) {
   const sets = await passedAndCurrent(studentId);
   const passed = new Set(sets.passedIds);
-  const courses = groupSections(await sectionRows()).filter((course) => !passed.has(course.courseId));
+  const hidden = await resultsAreHidden(db, studentId);
+  const courses = groupSections(await sectionRows()).filter((course) => hidden || !passed.has(course.courseId));
   const limits = await loadLimits(db);
   const standing = await getStanding(db, studentId);
-  return { courses, maxCredits: creditCap(standing.cgpa, limits.creditBands), minCredits: limits.minCredits, gpa: standing.cgpa };
+  return {
+    courses,
+    maxCredits: creditCap(standing.cgpa, limits.creditBands),
+    minCredits: limits.minCredits,
+    gpa: hidden ? null : standing.cgpa,
+    results_hidden: hidden,
+  };
 }
 
 async function buildFor(studentId, body) {

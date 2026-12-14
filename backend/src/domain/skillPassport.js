@@ -24,4 +24,12 @@ function readiness(tracks = []) {
   });
 }
 
-module.exports = { readiness };
+function concealReadiness(tracks = []) {
+  return tracks.map((track) => ({
+    ...track,
+    percent: 0,
+    skills: (track.skills || []).map((skill) => ({ ...skill, earned: 0 })),
+  }));
+}
+
+module.exports = { readiness, concealReadiness };
